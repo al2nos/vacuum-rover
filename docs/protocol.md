@@ -12,11 +12,12 @@
 | `rover/<node>/telemetry/lidar` | узел → все | 0 | нет | статистика: `{"speed_hz": , "rpm": , "packets_ok": , "packets_bad": , "frames_meas": , "scan_age": }` |
 | `rover/<node>/telemetry/lidar` | узел → все | 0 | нет | **скан:** `{"start": °, "step": °, "rpm": , "r": [мм,…]}` — см. ниже |
 | `rover/<node>/telemetry/lidar2` | узел → все | 0 | нет | второй лидар: тот же формат (статистика и скан), отдельный топик |
+| `rover/<node>/telemetry/ai` | узел → все | 0 | нет | решение автономной политики: `{"v": м/с, "w": рад/с, "min_clearance": м, "blocked": bool, "source": "policy", "ts": epoch}` |
 | `rover/<node>/telemetry/map` | узел → все | 0 | нет | SLAM-карта: `{"occupied": [индексы], "info": {width, height, resolution, origin}}` — см. ниже |
 | `rover/<node>/telemetry/odom` | узел → все | 0 | нет | поза: `{"x": м, "y": м, "z": м, "yaw": рад}` |
 | `rover/<node>/telemetry/log` | узел → все | 0 | нет | строка ROS-журнала: `{"line": "…", "name": "узел"}` |
 | `rover/<node>/status` | узел (LWT) | 0 | **да** | `online` / `offline` (last will) |
-| `rover/<node>/cmd/teleop` | пульт → узел | 0 | нет | `{"vx": м/с, "wz": рад/с, "ts": epoch}` |
+| `rover/<node>/cmd/teleop` | пульт → узел | 0 | нет | `{"vx": м/с, "wz": рад/с, "ts": epoch, "source": "teleop|policy"}` |
 | `rover/<node>/config` | узел → все | 0 | **да** | текущий конфиг узла (любой JSON) |
 | `rover/<node>/config/set` | пульт → узел | 0 | **да** | новый конфиг; узел применяет и публикует в `config` |
 
@@ -112,6 +113,21 @@ systemd-юнит `rover-lidar2.service` (`ROVER_LIDAR_DEV=/dev/ttyS4`,
 
 Base controller на ровере слушает `/cmd_vel` (ROS) и `cmd/teleop` (MQTT,
 через мост) с приоритетом автономки и общим watchdog 0.5 с.
+
+## Нейросеть (rover-policy)
+
+Узел `rover-policy` (Tinker) закрывает конвейер «датчик → решение → управление»:
+
+- вход — скан из `$ROVER_SCAN_FILE` (`lidar_delta` → `scan.json`) + цель
+  (`ROVER_GOAL_ANGLE` / `ROVER_GOAL_DIST`) + предыдущее действие;
+- инференс numpy-MLP (`deploy/ai/policy_infer.py`, модель `policy.npz`);
+- safety: скан свежий (<2 s), `min_clearance < ROVER_STOP_CLEARANCE` → стоп;
+- выход — `cmd/teleop` с `"source": "policy"`;
+- телеметрия — `telemetry/ai` (для пульт-графиков и журнала).
+
+Включение: `rover/<node>/config/set {"ai_enabled": true}`. По умолчанию —
+выключено (fail-safe). Инференс ≈ 5–10 Гц, задержка < 20 мс — в пределах
+приемлемого для вакуумного ровера.
 
 ## Соглашения
 

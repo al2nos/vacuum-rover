@@ -327,6 +327,57 @@ Deployment-артефакты для модуля:
   Если лидар переедет на OP3 — там тот же RK3399, решение переносится.
 - Слияние `/scan` + `/scan2` в costmap Nav2 — после замера TF.
 
+## Нейросеть (rover-policy) — 2026-12-02
+
+Цель этапа: лидар + камера → нейросеть → решение о движении → пульт/VDS.
+Общая идея и дорожная карта: `docs/ai-policy.md`.
+
+### Phase 1 — лидарная политика (самый быстрый путь к работающей сети)
+
+Идея: полноценный детектор (YOLO и т. п.) на RK3399 без NPU и без GPU —
+нецелесообразен. Вместо этого маленькая MLP по нормализованному скану +
+ориентированию цели + предыдущее действие:
+
+- вход: 120 лучей (360→120, min) + sin/cos(цель) + min(дист, 8)/8 + prev(2)
+  = `input_dim 125`;
+- сеть: 125 → 128 → 128 → 2, tanh на выходе, MSE, He-init, Adam;
+- обучение: лёгкий 2D-симулятор (`deploy/ai/rover_policy/sim.py`), учитель —
+  потенциальные поля/свободный сектор; **DAgger** (ученик ёдет, метки учителя).
+
+Результат обучения (`train_policy.py`, numpy-MLP, без torch):
+
+- 160 эпизодов генерации, DAgger ×2, eval 200 сцен;
+- студент: success **64.5%**, коллизии **13**;
+- учитель: success **68.5%**, коллизии **1**;
+- размер: ~33k параметров, `.npz` 258 КБ.
+
+### Инференс на борту (готово к проверке)
+
+- `deploy/ai/policy_infer.py` — numpy-инференс + CLI (`--policy --scan`).
+- `deploy/node-agent/rover_policy_node.py` — MQTT-узел (sys.path → `/opt/rover-policy`):
+  `cmd/teleop source=policy`, телеметрия `telemetry/ai`, стоп-сигналы.
+- `deploy/node-agent/rover-policy.service` — юнит, `After=network`, `Wants=rover-agent`.
+- Установка: копировать `deploy/ai/policy_infer.py` → `/opt/rover-policy/`,
+  `policy.npz`+`policy.json` → `/opt/rover-policy/`, node → `/opt/rover-agent/`.
+
+Fail-safe: скан свежий (<2 s) → иначе стоп; `min_clearance < 0.25` → стоп;
+выход ограничен V_MAX/W_MAX.
+
+Флаги включения: `ROVER_POLICY_ENABLED` (env) либо `rover/<node>/config/set {ai_enabled}`.
+
+### Камера
+
+- Xiaomi 360 2K подключена к Tinker (USB) в этой сессии — камера есть.
+- Phase 2 — ветка кадра в MLP + дообучение; мета `camera: true`.
+
+### Что осталось
+
+- Поднять политику на борт (`/opt/rover-policy/`), включить `ai_enabled`,
+  проверить `telemetry/ai` и выдачу `cmd/teleop` (с учётом, что base controller
+  движения пока не написан — команда «принята» узлом агента).
+- Дообучение на реальных телеуправляющих данных.
+- Интеграция с base controller: `/cmd_vel`, приоритет автономка > MQTT.
+
 ## Холодная загрузка 2026-11-27 (агент не стартовал)
 
 Симптом: после включения Тинкера узел в пульте не появлялся.

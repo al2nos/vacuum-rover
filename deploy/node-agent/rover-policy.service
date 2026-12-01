@@ -1,0 +1,16 @@
+[Unit]
+Description=Rover AI policy node (Tinker) — neural policy: lidar -> cmd_vel/teleop
+After=network-online.target network.target
+Wants=network-online.target
+Requires=rover-agent.service
+
+[Service]
+User=root
+EnvironmentFile=-/etc/rover/agent.env
+ExecStart=/opt/rover-agent/venv/bin/python /opt/rover-agent/rover_policy_node.py
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
