@@ -62,13 +62,15 @@ scan.json (lidar_delta) ──► policy_infer.scan_to_bins (360→120 луче�
 
 1. [x] Лидарная политика, обученная в симуляторе (phase 1, без камеры).
 2. [ ] Реальные данные телеуправления → дообучение (imitation learning).
-3. [ ] Камера (Xiaomi 360 2K / USB): добавить ветку кадра в MLP, перейти от
-       «лучи → дальность» к «куда смотрит/что видит» — 360°-камера заменяет
-       скан частично. Захват: `deploy/ai/camera_capture.py` (OpenCV,
-       `Camera(dev, w, h)`); нода берёт кадр при `ROVER_CAMERA=1` + `meta["camera"]=true`
-       и добавляет его в конкатенацию. Сейчас камера подключена физически,
-       но Tinker её пока не видит (`lsusb` чист, новых `/dev/video*` нет) —
-       нужно подтвердить физический контакт/питание.
+3. [ ] Камера (Xiaomi Mi 360° Home Security Camera 2K, MJSXJ09CM, USB/RTSP):
+       добавить ветку кадра в MLP, перейти от «лучи → дальность» к «куда
+       смотрит/что видит» — 360°-камера заменяет скан частично. Захват:
+       `deploy/ai/camera_capture.py` (OpenCV, `Camera(dev, w, h)`, dev может
+       быть V4L2-устройством или RTSP-URI); нода берёт кадр при
+       `ROVER_CAMERA=1` + `meta["camera"]=true` и добавляет его в конкатенацию.
+       Сейчас камера подключена физически, но Tinker её пока не видит
+       (`lsusb` чист, новых `/dev/video*` нет) — нужно подтвердить физический
+       контакт/питание.
 4. [ ] DAgger на борту (автономный ввод + корректировки человека).
 5. [ ] Интеграция с base controller: `/cmd_vel`, приоритеты автономка > MQTT.
 
@@ -89,10 +91,7 @@ scan.json (lidar_delta) ──► policy_infer.scan_to_bins (360→120 луче�
   torch/onnxruntime на борту.
 - `policy.npz` обучен (DAgger, ~65% success в симуляторе).
 - Инференс + MQTT-нод + systemd-юнит готовы.
-- Бонус: камера Xiaomi 360 2K подключена к Tinker — будет задействована на
-  phase 3 (обновление мета `camera: true` + дообучение с веткой кадра).
-- Сейчас камера **физически подключена**, но на Тинкере не видна в USB
-  (`lsusb`: только хабы/Bluetooth, новых `/dev/video*` нет) — нужен физический
-  контакт/питание; после появления — проверить захват через `camera_capture`.
-- OpenCV (`opencv-python-headless`) установлен в `/opt/rover-agent/venv` для
-  ноды `rover-policy` (нужен модулем `camera_capture`).
+- Бонус: камера Xiaomi Mi 360° Home Security Camera 2K (MJSXJ09CM) подключена
+  к Tinker — будет задействована на phase 3 (обновление мета `camera: true` +
+  дообучение с веткой кадра). Захват: OpenCV, dev = V4L2 `/dev/videoN` или
+  RTSP-URI.

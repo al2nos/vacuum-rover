@@ -17,10 +17,11 @@ import numpy as np
 
 
 class Camera:
-    def __init__(self, dev: int = 0, w: int | None = None, h: int | None = None):
-        self.cap = cv2.VideoCapture(dev)
+    def __init__(self, dev: int | str = 0, w: int | None = None, h: int | None = None):
+        src = str(dev)
+        self.cap = cv2.VideoCapture(src)
         if not self.cap.isOpened():
-            raise RuntimeError(f"Camera {dev} not opened")
+            raise RuntimeError(f"Camera {src} not opened")
         if w is not None:
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, float(w))
         if h is not None:
@@ -28,6 +29,7 @@ class Camera:
         self.w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
         self.h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
         self.fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        self.uri = src if src.startswith("rtsp://") else None
         self._lock = threading.Lock()
         self._frame = None
         self._t = threading.Thread(target=self._loop, daemon=True)
