@@ -57,17 +57,30 @@ def predict(params, x):
     return np.tanh(forward(params, x))
 
 
-def infer_action(params, meta, bins, goal_angle, goal_dist, prev_v=0.0, prev_w=0.0):
-    """bins: массив длинны RAYS или len(meta['rays']) — дистанции в МЕТРАХ."""
+def infer_action(params, meta, bins, goal_angle, goal_dist, prev_v=0.0, prev_w=0.0, frame=None):
+    """bins: массив длинны RAYS или len(meta['rays']) — дистанции в МЕТРАХ.
+    frame: (h, w) ndarray кадра (gray, 0..255) — только если meta['camera'].
+    """
     r = np.asarray(bins, dtype=np.float64)
     vmax = float(meta.get("v_max", V_MAX))
     wmax = float(meta.get("w_max", W_MAX))
     mr = float(meta.get("max_range", MAX_RANGE))
-    x = np.concatenate([
-        np.clip(r, 0.0, mr) / mr,
-        [math.sin(goal_angle), math.cos(goal_angle), min(goal_dist, 8.0) / 8.0,
-         prev_v / vmax, prev_w / wmax],
-    ])
+    sin_g = math.sin(goal_angle)
+    cos_g = math.cos(goal_angle)
+    dist_n = min(goal_dist, 8.0) / 8.0
+    prev_v_n = prev_v / vmax
+    prev_w_n = prev_w / wmax
+    if meta.get("camera") and frame is not None:
+        x = np.concatenate([
+            np.clip(r, 0.0, mr) / mr,
+            np.asarray(frame, dtype=np.float64).ravel() / 255.0,
+            [sin_g, cos_g, dist_n, prev_v_n, prev_w_n],
+        ])
+    else:
+        x = np.concatenate([
+            np.clip(r, 0.0, mr) / mr,
+            [sin_g, cos_g, dist_n, prev_v_n, prev_w_n],
+        ])
     y = predict(params, x[None, :])[0]
     tv, tw = float(y[0]), float(y[1])
     v = (tv + 1.0) * 0.5 * vmax
@@ -113,6 +126,7 @@ def main():
     ap.add_argument("--goal-dist", type=float, default=8.0)
     ap.add_argument("--prev-v", type=float, default=0.0)
     ap.add_argument("--prev-w", type=float, default=0.0)
+    ap.add_argument("--frame", default=None, help="путь к кадру (PNG) для mode с камерой; иначе None")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
@@ -123,11 +137,15 @@ def main():
     with open(args.scan, "r", encoding="utf-8") as f:
         scan = json.load(f)
     bins = scan_to_bins(scan, meta.get("rays", RAYS))
+    frame = None
+    if meta.get("camera") and args.frame:
+        import cv2 as _cv2
+        frame = _cv2.imread(args.frame, _cv2.IMREAD_GRAYSCALE)
     v, w, info = infer_action(params, meta, bins, args.goal_angle, args.goal_dist,
-                             prev_v=args.prev_v, prev_w=args.prev_w)
+                             prev_v=args.prev_v, prev_w=args.prev_w, frame=frame)
     out = {"v": round(v, 4), "w": round(w, 4), "min_clearance": info["min_clearance"],
            "source": "policy", "policy": meta.get("kind", "rover-policy-mlp"),
-           "input_dim": int(meta.get("input_dim", len(bins) + 5))}
+           "input_dim": int(len(bins) + 5 + (int(np.asarray(frame).size) if frame is not None else 0))}
     if args.json:
         print(json.dumps(out))
     else:

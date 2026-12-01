@@ -30,6 +30,7 @@ sys.path.insert(0, os.environ.get("ROVER_AI_LIB", "/opt/rover-policy"))
 import numpy as np  # noqa: E402
 
 from policy_infer import infer_action, load, scan_to_bins, RAYS, MAX_RANGE  # noqa: E402
+from camera_capture import get_camera  # noqa: E402
 
 import paho.mqtt.client as mqtt  # noqa: E402
 
@@ -45,11 +46,21 @@ GOAL_DIST = float(os.environ.get("ROVER_GOAL_DIST", 8.0))
 STOP_CLEARANCE = float(os.environ.get("ROVER_STOP_CLEARANCE", 0.25))
 SCAN_MAX_AGE = float(os.environ.get("ROVER_SCAN_MAX_AGE", "2.0"))
 CAMERA = os.environ.get("ROVER_CAMERA", "0").lower() in ("1", "true", "yes", "on")
+CAM_DEV = int(os.environ.get("ROVER_CAMERA_DEV", "0"))
 PUB_HZ = 5.0
 telemetry = {"v": 0.0, "w": 0.0, "min_clearance": MAX_RANGE, "blocked": False,
              "source": "policy", "ts": time.time()}
 
 config = {}
+_cam = None
+CAM_FRAME_OK = False
+
+
+def _get_cam():
+    global _cam
+    if _cam is None or _cam.cap is None or not _cam.cap.isOpened():
+        _cam = get_camera(dev=CAM_DEV, w=1280, h=720)
+    return _cam
 
 
 def _mtime():
@@ -61,8 +72,7 @@ def _mtime():
 
 def compute():
     """Возвращает (v, w, info, alive). alive=False — стоп (нет свежего скана)."""
-    global telemetry
-    from datetime import datetime, timezone
+    global telemetry, CAM_FRAME_OK
     try:
         with open(SCAN_FILE, "r", encoding="utf-8") as f:
             scan = json.load(f)
@@ -72,10 +82,18 @@ def compute():
     alive = age < SCAN_MAX_AGE
     params, meta = load(POLICY)
     bins = scan_to_bins(scan, meta.get("rays", RAYS)) if alive else np.full(RAYS, MAX_RANGE)
+    frame = None
+    if alive and meta.get("camera") and CAMERA:
+        try:
+            frame = _get_cam().grab()
+        except Exception:
+            frame = None
+    CAM_FRAME_OK = bool(frame is not None)
     if not alive:
         return 0.0, 0.0, {**telemetry, "min_clearance": MAX_RANGE, "blocked": True}, False
     v, w, info = infer_action(params, meta, bins, GOAL_ANGLE, GOAL_DIST,
-                              prev_v=telemetry.get("v", 0.0) * 0.6, prev_w=telemetry.get("w", 0.0))
+                              prev_v=telemetry.get("v", 0.0) * 0.6, prev_w=telemetry.get("w", 0.0),
+                              frame=frame)
     blocked = info["min_clearance"] < STOP_CLEARANCE
     if blocked:
         v, w = 0.0, 0.0
@@ -97,7 +115,7 @@ def teleop_loop():
                 client.publish(f"rover/{NODE}/cmd/teleop", json.dumps(payload))
         telemetry = {**telemetry, "v": v, "w": w, "min_clearance": info["min_clearance"],
                      "blocked": (not alive) or (info["min_clearance"] < STOP_CLEARANCE),
-                     "source": "policy", "ts": time.time()}
+                     "source": "policy", "ts": time.time(), "frame_ok": CAM_FRAME_OK}
         if time.time() - last_t >= 1.0:
             client.publish(f"rover/{NODE}/telemetry/ai", json.dumps(telemetry))
             last_t = time.time()
