@@ -1,7 +1,6 @@
 [Unit]
 Description=Rover AI policy node (Tinker) — neural policy: lidar -> cmd_vel/teleop
-After=network-online.target network.target
-Wants=network-online.target
+After=network.target rover-agent.service
 Requires=rover-agent.service
 
 [Service]

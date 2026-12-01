@@ -1,0 +1,32 @@
+{
+  "kind": "rover-policy-mlp",
+  "input_dim": 125,
+  "hidden": [
+    128,
+    128
+  ],
+  "rays": 120,
+  "max_range": 4.0,
+  "v_max": 0.6,
+  "w_max": 1.5,
+  "robot_radius": 0.18,
+  "goal_radius": 0.35,
+  "camera": false,
+  "trained": "2026-12-02T01:04:55",
+  "data": {
+    "episodes": 160,
+    "transitions": 34479
+  },
+  "eval": {
+    "episodes": 200,
+    "success": 129,
+    "collision": 13,
+    "success_rate": 0.645
+  },
+  "teacher_eval": {
+    "episodes": 200,
+    "success": 137,
+    "collision": 1,
+    "success_rate": 0.685
+  }
+}
