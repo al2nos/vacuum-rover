@@ -74,6 +74,23 @@ scan.json (lidar_delta) ──► policy_infer.scan_to_bins (360→120 луче�
 4. [ ] DAgger на борту (автономный ввод + корректировки человека).
 5. [ ] Интеграция с base controller: `/cmd_vel`, приоритеты автономка > MQTT.
 
+## Захват и прошивка (MJSXJ09CM) — найдено по сети
+
+- **Захват:** для Xiaomi-камер основной путь — **RTSP**. Типичный URL:
+  `rtsp://<user>:<pass>@<ip>:554/cam/realmonitor?channel=1&subtype=0`
+  (subtype 0 — H.264, subtype 1 — H.265). OpenCV на Тинкере читает RTSP через
+  FFmpeg-бэкенд: `cv2.VideoCapture("rtsp://<ip>:<port>/...")` — наш
+  `Camera(dev=...)` уже поддерживает RTSP-URI как `dev`.
+- **Официально:** прошивки Mi 360 2K Pro обновляются через приложение Mi Home
+  (OTA; FAQ KA-121786). Локального RTSP у официальной прошивки для этой линейки
+  нет — нужен community firmware для RTSP.
+- **Community firmware:** `TheCrypt0/yi-hack-v4` — кастомная прошивка Xiaomi/Yi
+  на Hi3518e с RTSP-сервером, SSH, FTP, веб-интерфейсом
+  (`http://yi-hack-v4`); включение RTSP — через wiki проекта. SD-card flashing:
+  FAT32, файлы `rootfs_*.bin` + `home_*.bin` на карточке, флаги миго/жёлтые/синие
+  светильники. ⚠️ поддерживаемые камеры списка — Yi Home/дом/Outdoor; модель
+  MJSXJ09CM в списке может не быть покрыта — смотреть issue трекинг.
+
 ## Открытые вопросы владельца
 
 - Тип решений: чисто объезд/движение к цели, или классификация препятствий
