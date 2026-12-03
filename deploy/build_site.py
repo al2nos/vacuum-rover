@@ -13,7 +13,8 @@ basic auth. Пример выкладки и сниппет nginx — deploy/REA
 Требуется: pandoc.
 
 Генерируются: index.html (лендинг), dashboard/index.html, kb/*.html,
-kb/index.html, stages/index.html, robots.txt. Вёрстка — альбомная:
+kb/index.html (из docs/index.md, запасной вариант — сетка из site.json),
+stages/index.html, robots.txt. Вёрстка — альбомная:
 широкая колонка (до 1380 px), текст в колонке ~820 px, таблицы и код
 на всю ширину, списки в две колонки, индекс KB — сетка карточек.
 """
@@ -21,6 +22,7 @@ import html
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -169,6 +171,15 @@ def render_markdown(md_path):
     return result.stdout
 
 
+def md_links_to_kb(content):
+    """Относительные ссылки X.md -> /kb/<slug>.html (slug — lowercase)."""
+    return re.sub(
+        r'href="([A-Za-z0-9_-]+)\.md"',
+        lambda m: f'href="/kb/{m.group(1).lower()}.html"',
+        content,
+    )
+
+
 def status_banner(site):
     st = site["status"]
     return (f'<div class="status-banner">Статус: <b>{esc(st["stage"])}</b> — '
@@ -272,7 +283,22 @@ def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
     print(f"  {out}")
 
 
-def render_kb_index(site, out_dir):
+def render_kb_index(site, docs_dir, out_dir):
+    out = out_dir / "kb" / "index.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    md = docs_dir / "index.md"
+    if md.exists():
+        # канон — docs/index.md: оглавление с таблицей и навигацией
+        # по задачам; относительные ссылки .md -> /kb/<slug>.html
+        body = f"""<article><div class="wrap">
+<div class="crumb"><a href="/kb/">База знаний</a></div>
+{md_links_to_kb(render_markdown(md))}
+</div></article>"""
+        out.write_text(page(site, "База знаний", body, "/kb/"),
+                       encoding="utf-8")
+        print(f"  {out} (из docs/index.md)")
+        return
+    # запасной вариант: сетка карточек из site.json
     cards = "\n".join(
         f'<a href="/kb/{esc(p["slug"])}.html">{esc(p["title"])}'
         f'<small>{esc(p["descr"])}</small></a>' for p in site["kb"])
@@ -283,10 +309,8 @@ def render_kb_index(site, out_dir):
 {cards}
 </div>
 </div></article>"""
-    out = out_dir / "kb" / "index.html"
-    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(site, "База знаний", body, "/kb/"), encoding="utf-8")
-    print(f"  {out}")
+    print(f"  {out} (сетка из site.json)")
 
 
 def render_stages(site, docs_dir, out_dir):
@@ -335,7 +359,7 @@ def main():
     for entry in site["kb"]:
         render_kb_page(site, docs_dir, out_dir, entry["slug"],
                        entry["title"], entry["descr"])
-    render_kb_index(site, out_dir)
+    render_kb_index(site, docs_dir, out_dir)
 
     print("Stages:")
     render_stages(site, docs_dir, out_dir)
