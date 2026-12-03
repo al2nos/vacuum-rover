@@ -171,6 +171,17 @@ def render_markdown(md_path):
     return result.stdout
 
 
+def find_doc(docs_dir, slug):
+    """Файл статьи по slug — регистр имени в docs/ может отличаться
+    (например, slug «state» -> STATE.md)."""
+    for name in (f"{slug}.md", f"{slug.upper()}.md", f"{slug.capitalize()}.md"):
+        path = docs_dir / name
+        if path.exists():
+            return path
+    lower = {p.name.lower(): p for p in docs_dir.glob("*.md")}
+    return lower.get(f"{slug}.md")
+
+
 def md_links_to_kb(content):
     """Относительные ссылки X.md -> /kb/<slug>.html (slug — lowercase)."""
     return re.sub(
@@ -270,9 +281,9 @@ def render_dashboard(site):
 
 
 def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
-    md = docs_dir / f"{slug}.md"
-    if not md.exists():
-        sys.exit(f"нет файла {md} для страницы «{title}»")
+    md = find_doc(docs_dir, slug)
+    if md is None:
+        sys.exit(f"нет файла docs/{slug}.md для страницы «{title}»")
     body = f"""<article><div class="wrap">
 <div class="crumb"><a href="/kb/">База знаний</a> / {esc(title)}</div>
 {render_markdown(md)}
@@ -286,8 +297,8 @@ def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
 def render_kb_index(site, docs_dir, out_dir):
     out = out_dir / "kb" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    md = docs_dir / "index.md"
-    if md.exists():
+    md = find_doc(docs_dir, "index")
+    if md is not None:
         # канон — docs/index.md: оглавление с таблицей и навигацией
         # по задачам; относительные ссылки .md -> /kb/<slug>.html
         body = f"""<article><div class="wrap">
@@ -314,9 +325,9 @@ def render_kb_index(site, docs_dir, out_dir):
 
 
 def render_stages(site, docs_dir, out_dir):
-    md = docs_dir / "roadmap.md"
-    if not md.exists():
-        sys.exit(f"нет файла {md}")
+    md = find_doc(docs_dir, "roadmap")
+    if md is None:
+        sys.exit("нет файла docs/roadmap.md")
     body = f"""<article><div class="wrap">
 <div class="crumb"><a href="/stages/">Этапы</a></div>
 {status_banner(site)}
