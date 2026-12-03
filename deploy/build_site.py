@@ -111,6 +111,9 @@ NAV = [
     ("/console/", "Пульт"),
 ]
 
+# статья, которая на сайте живёт не в /kb/, а в другом разделе
+KB_LINK_OVERRIDES = {"roadmap": "/stages/"}
+
 
 def esc(value):
     return html.escape(str(value), quote=True)
@@ -183,12 +186,12 @@ def find_doc(docs_dir, slug):
 
 
 def md_links_to_kb(content):
-    """Относительные ссылки X.md -> /kb/<slug>.html (slug — lowercase)."""
-    return re.sub(
-        r'href="([A-Za-z0-9_-]+)\.md"',
-        lambda m: f'href="/kb/{m.group(1).lower()}.html"',
-        content,
-    )
+    """Относительные ссылки X.md -> страницы сайта (/kb/<slug>.html,
+    для исключений — KB_LINK_OVERRIDES)."""
+    def repl(match):
+        slug = match.group(1).lower()
+        return f'href="{KB_LINK_OVERRIDES.get(slug, f"/kb/{slug}.html")}"'
+    return re.sub(r'href="([A-Za-z0-9_-]+)\.md"', repl, content)
 
 
 def status_banner(site):
@@ -300,7 +303,7 @@ def render_kb_index(site, docs_dir, out_dir):
     md = find_doc(docs_dir, "index")
     if md is not None:
         # канон — docs/index.md: оглавление с таблицей и навигацией
-        # по задачам; относительные ссылки .md -> /kb/<slug>.html
+        # по задачам; относительные ссылки .md -> страницы сайта
         body = f"""<article><div class="wrap">
 <div class="crumb"><a href="/kb/">База знаний</a></div>
 {md_links_to_kb(render_markdown(md))}
