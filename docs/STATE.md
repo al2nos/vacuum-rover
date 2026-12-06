@@ -519,6 +519,25 @@ keeper'а, которая теперь предоставляет резервн
   бинарник `k3s-arm64` в `/usr/local/bin/k3s`, unit `k3s-agent.service` с ExecStart
   `/usr/local/bin/k3s agent --token=<token> --server=https://10.77.0.11:6443`, enable+start.
 
+## Статические IP по LAN (2026-12-06)
+
+DHCP заменён на статику на всех шести платах (netplan, `/etc/netplan/20-static-lan.yaml`,
+прошлый `10-dhcp-all-interfaces.yaml` удалён, бэкап в `/root/netplan-backup-10-dhcp.yaml`):
+
+| Узел | IP (LAN) | Интерфейс |
+|---|---|---|
+| tinkerboard-2 (мастер) | 192.168.1.123 | end0 |
+| node1 | 192.168.1.249 | end0 |
+| node2 | 192.168.1.235 | end0 |
+| node3 | 192.168.1.204 | end0 |
+| node4 | 192.168.1.221 | end0 |
+| node5 | 192.168.1.164 | end0 |
+
+- Шлюз `192.168.1.1`, DNS `192.168.1.1, 1.1.1.1, 8.8.8.8`, маска /24.
+- Маршрут `proto static`, адреса больше не «dynamic» — после перезагрузки/роутера IP не меняется.
+- Wi-Fi AP node2 (`192.168.10.1/24`, wlan0) не затронут — управляется `wifi-setup.service`.
+- Проверено после применения: k3s/k3s-agent active, WireGuard OK, DNS резолвит 3dlb.ru, кластер 6/6 Ready.
+
 ## Открытые вопросы
 
 - ~~Распиновка~~ — подтверждена: pin 8 TX, pin 10 RX, pin 6 GND, pin 2 +5 В
