@@ -538,6 +538,18 @@ DHCP заменён на статику на всех шести платах (n
 - Wi-Fi AP node2 (`192.168.10.1/24`, wlan0) не затронут — управляется `wifi-setup.service`.
 - Проверено после применения: k3s/k3s-agent active, WireGuard OK, DNS резолвит 3dlb.ru, кластер 6/6 Ready.
 
+## Разгрузка мастера: системные поды на воркерах (2026-12-06)
+
+- `coredns` и `metrics-server` переведены на воркеры (nodeSelector
+  `node-role.kubernetes.io/worker`): coredns → node5, metrics-server → node4.
+- На мастер поставлен taint `node-role.kubernetes.io/control-plane=true:NoSchedule` —
+  случайные поды на него не садятся; остался только k3s server + local-path-provisioner.
+- `lttng-sessiond` (наследие Armbian) отключён.
+- Память мастера: ~900 МБ занято / ~1075 МБ available (k3s server ~700 МБ — это
+  неуменьшаемая база control-plane).
+- Правило дальнейшей раскладки: лидар-нода — только Tinker (UART физически там,
+  hostNetwork); инференс политики, камера, обработка — на node1–5.
+
 ## Runbook: восстановление k3s-кластера с нуля
 
 Если мастер или агенты потерялись (переустановка ОС, смена платы):
