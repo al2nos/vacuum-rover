@@ -68,10 +68,10 @@
     },
     {
       "name": "Tinker Board 2 — rover-a",
-      "role": "лидара, стерео, ROS 2, навигация",
+      "role": "Мастер k3s (control-plane), лидар Delta-2C PRO, политика AI",
       "ip": "10.77.0.11",
       "state": "online",
-      "note": "лидар 5 Гц, агент и декодер активны"
+      "note": "k3s v1.37.3, только системные поды — Traefik выгружен"
     },
     {
       "name": "Orange Pi 3 — шлюз",
@@ -82,38 +82,38 @@
     },
     {
       "name": "node1 — Orange Pi 3 LTS",
-      "role": "узел 1 · eMMC, агент мониторинга",
+      "role": "Worker k3s, вычисления",
       "ip": "10.77.0.13",
       "state": "online",
-      "note": "WireGuard, чистовая система"
+      "note": "k3s-agent, статический IP 192.168.1.249"
     },
     {
       "name": "node2 — Orange Pi 3 LTS",
-      "role": "узел 2 · eMMC, агент мониторинга",
+      "role": "Worker k3s + Wi-Fi AP (резервная связь кластера)",
       "ip": "10.77.0.14",
       "state": "online",
-      "note": "WireGuard, чистовая система"
+      "note": "k3s-agent, AP OrangePi-Setup 192.168.10.1"
     },
     {
       "name": "node3 — Orange Pi 3 LTS",
-      "role": "узел 3 · eMMC, агент мониторинга",
+      "role": "Worker k3s, вычисления",
       "ip": "10.77.0.15",
       "state": "online",
-      "note": "WireGuard, чистовая система"
+      "note": "k3s-agent, статический IP 192.168.1.204"
     },
     {
       "name": "node4 — Orange Pi 3 LTS",
-      "role": "узел 4 · eMMC, агент мониторинга",
+      "role": "Worker k3s, вычисления",
       "ip": "10.77.0.16",
       "state": "online",
-      "note": "WireGuard, чистовая система"
+      "note": "k3s-agent, статический IP 192.168.1.221"
     },
     {
       "name": "node5 — Orange Pi 3 LTS",
-      "role": "узел 5 · eMMC, агент мониторинга",
+      "role": "Worker k3s, вычисления",
       "ip": "10.77.0.17",
       "state": "online",
-      "note": "WireGuard, чистовая система"
+      "note": "k3s-agent, статический IP 192.168.1.164"
     },
     {
       "name": "Orange Pi Zero 2 W — резерв",
