@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Пульт — vacuum-rover</title>
-<link rel="stylesheet" href="https://unpkg.com/uplot@1.6.31/dist/uPlot.min.css">
-<script src="https://unpkg.com/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--line:#21262d;--text:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -25,9 +23,6 @@ h2{font-size:16px;margin:24px 0 12px;color:var(--dim);text-transform:uppercase;l
 .mrow{display:flex;justify-content:space-between;margin-top:6px;font-size:13px}
 .mrow b{font-weight:600;color:var(--text)}
 .muted{color:var(--dim)}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:8px}
-.chartbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;position:relative;overflow:hidden}
-.chartbox h4{font-size:12px;color:var(--dim);margin-bottom:6px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
 .row{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
 .row>.panel{flex:1;min-width:300px}
@@ -45,6 +40,25 @@ table.act th{color:var(--dim);font-weight:500;font-size:12px}
 .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .pulse.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .pulse.off{background:var(--red)}
+/* --- органы управления --- */
+.ctrl{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+.dpad{display:grid;grid-template-columns:repeat(3,52px);grid-auto-rows:52px;gap:6px;justify-content:center}
+.dpad button{font-size:20px;padding:0;border-radius:8px}
+.dpad .stop{background:var(--red);font-size:13px;font-weight:700}
+.dpad .stop:hover{filter:brightness(1.25)}
+.dpad .blank{visibility:hidden}
+.tele-live{display:flex;justify-content:space-between;margin-top:10px;font-family:ui-monospace,monospace;font-size:12px;color:var(--dim)}
+.speed{margin-top:12px}
+.speed input[type=range]{width:100%;accent-color:var(--accent)}
+.airow{display:flex;align-items:center;gap:12px;margin-top:8px}
+.switch{position:relative;width:52px;height:28px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#30363d;border-radius:28px;transition:.2s;cursor:pointer}
+.switch span:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#8b949e;border-radius:50%;transition:.2s}
+.switch input:checked + span{background:#1f6feb}
+.switch input:checked + span:before{transform:translateX(24px);background:#fff}
+.ai-state{font-size:13px}
+kbd{background:#010409;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11px;font-family:ui-monospace,monospace}
 </style>
 </head>
 <body>
@@ -60,9 +74,6 @@ table.act th{color:var(--dim);font-weight:500;font-size:12px}
 <div class="wrap">
   <h2>Узлы</h2>
   <div id="cards" class="cards"><p class="muted">Нет данных — запустите агент узла (см. Протокол)</p></div>
-
-  <h2>Графики по датчикам <span id="chartNode" class="muted"></span></h2>
-  <div id="charts" class="charts"><p class="muted">Выберите узел</p></div>
 
   <h2>Карта лидара <span id="mapNode" class="muted"></span></h2>
   <div class="row">
@@ -93,13 +104,46 @@ table.act th{color:var(--dim);font-weight:500;font-size:12px}
 
   <h2>Пульт управления</h2>
   <div class="row">
-    <div class="panel">
+    <div class="panel" style="flex:2;min-width:420px">
       <h4 style="margin-bottom:10px">Телеуправление <span class="muted" id="teleNode"></span></h4>
-      <canvas id="joy" width="180" height="180"></canvas>
-      <p class="muted" style="text-align:center;margin-top:8px">вперёд/назад + поворот · публикуется в rover/&lt;узел&gt;/cmd/teleop</p>
+      <div class="ctrl">
+        <div>
+          <canvas id="joy" width="180" height="180"></canvas>
+          <p class="muted" style="text-align:center;margin-top:6px;font-size:12px">или тяни мышью/пальцем</p>
+        </div>
+        <div>
+          <div class="dpad">
+            <button class="blank" tabindex="-1"></button>
+            <button id="bF" title="вперёд">▲</button>
+            <button class="blank" tabindex="-1"></button>
+            <button id="bL" title="влево">◀</button>
+            <button class="stop" id="bS" title="аварийный стоп (Space)">■ СТОП</button>
+            <button id="bR" title="вправо">▶</button>
+            <button class="blank" tabindex="-1"></button>
+            <button id="bB" title="назад">▼</button>
+            <button class="blank" tabindex="-1"></button>
+          </div>
+          <div class="speed">
+            <label class="muted" for="spd">Скорость: <b id="spdVal" style="color:var(--text)">50%</b></label>
+            <input type="range" id="spd" min="10" max="100" value="50">
+          </div>
+          <div class="tele-live">
+            <span>v = <b id="vxVal" style="color:var(--accent)">0.00</b></span>
+            <span>w = <b id="wzVal" style="color:var(--accent)">0.00</b></span>
+            <span>клавиши: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> · стоп <kbd>Space</kbd></span>
+          </div>
+          <p class="muted" style="margin-top:8px;font-size:12px">публикуется в rover/&lt;узел&gt;/cmd/teleop каждые 200 мс, пока есть ввод; кнопки — удерживать</p>
+        </div>
+      </div>
     </div>
-    <div class="panel">
-      <h4 style="margin-bottom:10px">Конфигурация узла</h4>
+    <div class="panel" style="flex:1;min-width:300px">
+      <h4 style="margin-bottom:10px">Нейронка (rover-policy)</h4>
+      <div class="airow">
+        <label class="switch"><input type="checkbox" id="aiToggle"><span></span></label>
+        <span class="ai-state" id="aiState">выключена (fail-safe)</span>
+      </div>
+      <p class="muted" style="margin-top:6px;font-size:12px">тумблер шлёт config/set {"ai_enabled": true|false} · решения — в telemetry/ai</p>
+      <h4 style="margin:16px 0 10px">Конфигурация узла</h4>
       <textarea id="cfg" spellcheck="false">{}</textarea>
       <div style="margin-top:10px;display:flex;gap:8px">
         <button class="ghost" onclick="loadCfg()">Загрузить</button>
@@ -119,7 +163,7 @@ const $ = s => document.querySelector(s);
 // базовый путь сервиса: /console/ (учитывает проксирование nginx)
 const BASE = location.pathname.endsWith('/') ? location.pathname
                                              : location.pathname + '/';
-let selected = null, ws = null, charts = {}, hist = {}, lastPose = null;
+let selected = null, ws = null, lastPose = null;
 
 function log(m, ts){
   const el = $('#log');
@@ -160,29 +204,8 @@ async function refreshNodes(){
 }
 setInterval(refreshNodes, 2000); refreshNodes();
 
-/* --- графики --- */
-function makeChart(el, title, color){
-  const opts = {width: el.clientWidth - 24 || 300, height: 140,
-    legend:{show:false}, cursor:{show:false},
-    scales:{x:{time:true}},
-    series:[{}, {stroke: color, width: 2, points:{show:false}}]};
-  const u = new uPlot(opts, [[],[]], el);
-  charts[title] = u;
-  return u;
-}
-
-/* единицы и палитра для метрик */
-const UNITS = {cpu:' %', mem:' %', temp:' °C', uptime:' ч', rate_hz:' Гц',
-               rpm:' об/мин', packets_ok:'', packets_lost:''};
-const PALETTE = ['#58a6ff','#3fb950','#d29922','#f778ba','#a371f7',
-                 '#76e3ea','#ffa657','#e6edf3'];
-/* служебные поля /api/nodes — не датчики */
-const NOT_METRIC = new Set(['name','online','last_seen','sys_hz','lidar_hz',
-                            'scan_points','scan_age','lidars']);
-
 async function selectNode(name){
   selected = name;
-  $('#chartNode').textContent = '— ' + name;
   $('#teleNode').textContent = '(' + name + ')';
   $('#mapNode').textContent = '— ' + name;
   scansBySrc = {};
@@ -190,33 +213,13 @@ async function selectNode(name){
   $('#poseInfo').textContent = 'поза: — (ждём /odom)';
   $('#mapInfo').textContent = 'ожидание сканов от ' + name + ' …';
   drawMap();
-  const box = $('#charts'); box.innerHTML = '';
-  hist = {}; charts = {};
-  // открываем график по каждому числовому датчику узла
-  const ns = await (await fetch(BASE + 'api/nodes')).json();
-  const info = ns.find(n => n.name === name) || {};
-  const metrics = Object.keys(info)
-    .filter(k => !NOT_METRIC.has(k) && typeof info[k] === 'number');
-  if(!metrics.length){
-    box.innerHTML = '<p class="muted">метрики появятся после первой телеметрии</p>';
-  }
-  metrics.forEach((m, i) => {
-    const d = document.createElement('div'); d.className = 'chartbox';
-    d.innerHTML = `<h4>${m.toUpperCase()}${UNITS[m] ? ' (' + UNITS[m].trim() + ')' : ''} · 30 мин</h4>`;
-    box.appendChild(d);
-    makeChart(d, m, PALETTE[i % PALETTE.length]);
-  });
-  await Promise.all(metrics.map(async m => {
-    const r = await (await fetch(`${BASE}api/history?node=${name}&metric=${m}&minutes=30`)).json();
-    hist[m] = {ts: r.ts, value: r.value};
-    if(charts[m]) charts[m].setData([r.ts, r.value]);
-  }));
   loadCfg();
+  refreshAI();
   loadLogs(name);
   refreshNodes();
 }
 
-/* --- websocket: live-метрики + сканы --- */
+/* --- websocket: live-телеметрия + сканы --- */
 function connect(){
   ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + BASE + 'ws');
   ws.onmessage = e => {
@@ -241,13 +244,6 @@ function connect(){
       if(m.node === selected) log('[ROS] ' + (m.line || ''));
       return;
     }
-    if(m.type !== 'metric') return;
-    if(m.node !== selected || !hist[m.metric]) return;
-    const h = hist[m.metric];
-    h.ts.push(m.ts); h.value.push(m.value);
-    const cut = m.ts - 1800;
-    while(h.ts.length && h.ts[0] < cut){ h.ts.shift(); h.value.shift(); }
-    if(charts[m.metric]) charts[m.metric].setData([h.ts, h.value]);
   };
   ws.onclose = () => setTimeout(connect, 2000);
 }
@@ -397,10 +393,92 @@ function joyMove(e){
 joy.addEventListener('pointerdown', e => { dragging = true; joy.setPointerCapture(e.pointerId); joyMove(e); });
 joy.addEventListener('pointermove', e => dragging && joyMove(e));
 joy.addEventListener('pointerup', () => { dragging = false; knob = {x:90,y:90}; vx = wz = 0; drawJoy(); });
-setInterval(() => {
+
+/* --- кнопки направлений + клавиатура --- */
+const keys = {up: false, down: false, left: false, right: false};
+function bindBtn(id, key){
+  const b = $(id);
+  const on = e => { e.preventDefault(); keys[key] = true; b.style.filter = 'brightness(1.4)'; };
+  const off = () => { keys[key] = false; b.style.filter = ''; };
+  b.addEventListener('pointerdown', on);
+  b.addEventListener('pointerup', off);
+  b.addEventListener('pointerleave', off);
+}
+bindBtn('#bF', 'up'); bindBtn('#bB', 'down');
+bindBtn('#bL', 'left'); bindBtn('#bR', 'right');
+$('#bS').addEventListener('click', e => { e.preventDefault(); allStop(); });
+function allStop(){
+  keys.up = keys.down = keys.left = keys.right = false;
+  vx = wz = 0; dragging = false; knob = {x:90,y:90};
+  drawJoy();
+  sendTeleop(0, 0, true);
+  log('СТОП: vx=0 wz=0');
+}
+window.addEventListener('keydown', e => {
+  if(e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if(e.code === 'ArrowUp'){ keys.up = true; e.preventDefault(); }
+  if(e.code === 'ArrowDown'){ keys.down = true; e.preventDefault(); }
+  if(e.code === 'ArrowLeft'){ keys.left = true; e.preventDefault(); }
+  if(e.code === 'ArrowRight'){ keys.right = true; e.preventDefault(); }
+  if(e.code === 'Space'){ allStop(); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => {
+  if(e.code === 'ArrowUp') keys.up = false;
+  if(e.code === 'ArrowDown') keys.down = false;
+  if(e.code === 'ArrowLeft') keys.left = false;
+  if(e.code === 'ArrowRight') keys.right = false;
+});
+
+/* --- слайдер скорости + цикл отправки --- */
+function speedNorm(){
+  return parseInt($('#spd').value, 10) / 100;   // 0.1..1.0
+}
+$('#spd').addEventListener('input', () => $('#spdVal').textContent = $('#spd').value + '%');
+let lastSent = {vx: 0, wz: 0};
+function sendTeleop(v, w, force){
   if(!ws || ws.readyState !== 1) return;
-  if(vx || wz || dragging) ws.send(JSON.stringify({type:'teleop', node:selected||'tinker', vx, wz}));
+  if(!force && v === lastSent.vx && w === lastSent.wz) return;
+  lastSent = {vx: v, wz: w};
+  $('#vxVal').textContent = v.toFixed(2);
+  $('#wzVal').textContent = w.toFixed(2);
+  ws.send(JSON.stringify({type:'teleop', node:selected||'tinker', vx: v, wz: w}));
+}
+setInterval(() => {
+  let v = 0, w = 0;
+  if(dragging){ v = vx; w = wz; }                      // джойстик — приоритет
+  else if(keys.up || keys.down || keys.left || keys.right){
+    const s = speedNorm();
+    v = (keys.up ? s : 0) + (keys.down ? -s : 0);
+    w = (keys.right ? -s : 0) + (keys.left ? s : 0);
+  }
+  sendTeleop(v, w);
 }, 200);
+
+/* --- нейронка: тумблер ai_enabled --- */
+async function refreshAI(){
+  if(!selected) return;
+  try{
+    const r = await (await fetch(BASE + 'api/config/' + selected)).json();
+    const ai = !!(r.config && r.config.ai_enabled);
+    $('#aiToggle').checked = ai;
+    $('#aiState').textContent = ai ? 'включена — едет сама' : 'выключена (fail-safe)';
+    if(r.config) $('#cfg').value = JSON.stringify(r.config, null, 2);
+  }catch(e){ /* нет конфига — норм для нового узла */ }
+}
+$('#aiToggle').addEventListener('change', async function(){
+  if(!selected){ log('выберите узел'); this.checked = false; return; }
+  const on = this.checked;
+  try{
+    await fetch(BASE + 'api/config/' + selected, {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ai_enabled: on})});
+    $('#aiState').textContent = on ? 'включена — едет сама' : 'выключена (fail-safe)';
+    log(`ai_enabled=${on} → ${selected}`);
+  }catch(e){
+    this.checked = !on;
+    log('ошибка переключения AI: ' + e.message);
+  }
+});
 
 /* --- конфигурация --- */
 async function loadCfg(){
