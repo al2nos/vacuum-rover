@@ -1,8 +1,9 @@
-[Unit]
+﻿[Unit]
 Description=Async SLAM Toolbox with Delta lidar scan
 After=network.target rover_lidar_ros.service
 
 [Service]
+Environment=ROS_DOMAIN_ID=77
 ExecStart=/usr/bin/env bash -c "source /opt/ros/lyrical/setup.bash && exec ros2 launch slam_toolbox online_async_launch.py"
 Restart=always
 User=root

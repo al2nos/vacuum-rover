@@ -1,0 +1,14 @@
+[Unit]
+Description=Rover dataset recorder (teleop + scan -> jsonl for imitation)
+After=network-online.target rover-agent.service
+Wants=network-online.target
+
+[Service]
+Environment=ROS_DOMAIN_ID=77
+EnvironmentFile=/etc/rover/agent.env
+ExecStart=/usr/bin/python3 /opt/rover-agent/rover_recorder.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

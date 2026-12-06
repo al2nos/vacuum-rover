@@ -57,6 +57,31 @@ def predict(params, x):
     return np.tanh(forward(params, x))
 
 
+def prep_frame(frame, shape):
+    """Кадр -> (h, w) float 0..1 под мету модели, resize без cv2.
+
+    Ближайший сосед через целочисленную индексацию: точности для
+    24x32 ветки достаточно, а numpy-зависимости не расширяются.
+    """
+    h, w = int(shape[0]), int(shape[1])
+    a = np.asarray(frame, dtype=np.float64)
+    if a.ndim == 1:
+        a = a[None, :]
+    # grayscale из RGB, если пришло 3 канала
+    if a.ndim == 3 and a.shape[-1] == 3:
+        a = a @ np.array([0.299, 0.587, 0.114])
+    if a.max() > 1.5:  # 0..255 -> 0..1
+        a = a / 255.0
+    # resize nearest-neighbour к (h, w)
+    hi = (np.arange(h) * a.shape[0] / h).astype(int)
+    wi = (np.arange(w) * a.shape[1] / w).astype(int)
+    return a[np.ix_(hi, wi)]
+
+
+def _prep_frame(frame, meta):
+    return prep_frame(frame, meta.get("frame_shape", (24, 32))).ravel()
+
+
 def infer_action(params, meta, bins, goal_angle, goal_dist, prev_v=0.0, prev_w=0.0, frame=None):
     """bins: массив длинны RAYS или len(meta['rays']) — дистанции в МЕТРАХ.
     frame: (h, w) ndarray кадра (gray, 0..255) — только если meta['camera'].
@@ -70,10 +95,12 @@ def infer_action(params, meta, bins, goal_angle, goal_dist, prev_v=0.0, prev_w=0
     dist_n = min(goal_dist, 8.0) / 8.0
     prev_v_n = prev_v / vmax
     prev_w_n = prev_w / wmax
-    if meta.get("camera") and frame is not None:
+    if meta.get("camera"):
+        if frame is None:
+            raise ValueError("meta['camera']=true — нужен кадр (frame)")
         x = np.concatenate([
             np.clip(r, 0.0, mr) / mr,
-            np.asarray(frame, dtype=np.float64).ravel() / 255.0,
+            _prep_frame(frame, meta),
             [sin_g, cos_g, dist_n, prev_v_n, prev_w_n],
         ])
     else:
@@ -81,6 +108,9 @@ def infer_action(params, meta, bins, goal_angle, goal_dist, prev_v=0.0, prev_w=0
             np.clip(r, 0.0, mr) / mr,
             [sin_g, cos_g, dist_n, prev_v_n, prev_w_n],
         ])
+    expected = int(meta.get("input_dim", 0))
+    if expected and x.shape[0] != expected:
+        raise ValueError(f"obs {x.shape[0]} != input_dim {expected} из мета")
     y = predict(params, x[None, :])[0]
     tv, tw = float(y[0]), float(y[1])
     v = (tv + 1.0) * 0.5 * vmax

@@ -25,6 +25,13 @@ HALF = 4.0
 SAFE = 0.35      # безопасный зазор при выборе направления, м
 GOAL_R = 0.35    # радиус достижения цели, м
 
+# псевдокамера (фаза 2): фронтальный кадр из геометрии сцены.
+# Реальная камера позже заменит рендер: camera_capture сводит кадр к тем же
+# FRAME_SHAPE (block-mean), поэтому весы совместимы без пересборки сети.
+FRAME_W = 32
+FRAME_H = 24
+FOV = math.radians(120)  # горизонтальный угол обзора "камеры"
+
 RAY_ANGLES = np.linspace(0.0, 2.0 * math.pi, RAYS, endpoint=False)
 
 
@@ -85,13 +92,22 @@ def make_scene(rng):
     return np.array([-3.0, -3.0, 0.0]), np.array([3.0, 3.0]), np.array([[0.0, 0.0, 0.4]])
 
 
-def build_obs(bins, bearing, dist, prev_v=0.0, prev_w=0.0):
+def build_obs(bins, bearing, dist, prev_v=0.0, prev_w=0.0, frame=None):
+    """frame: (FRAME_H, FRAME_W) float 0..1 — кадр «камеры» (фаза 2).
+
+    Порядок входа: скан(120) + [кадр(768)] + цель(3) + prev(2).
+    Кадр стоит перед целевыми признаками — детерминированный слот,
+    совпадает с порядком в policy_infer.build_obs.
+    """
     r = np.clip(bins, 0.0, MAX_RANGE) / MAX_RANGE
-    return np.concatenate([
-        r,
-        [math.sin(bearing), math.cos(bearing), min(dist, 8.0) / 8.0,
-         prev_v / V_MAX, prev_w / W_MAX],
-    ]).astype(np.float64)
+    parts = [r]
+    if frame is not None:
+        parts.append(np.asarray(frame, dtype=np.float64).ravel())
+    parts.append(np.array([
+        math.sin(bearing), math.cos(bearing), min(dist, 8.0) / 8.0,
+        prev_v / V_MAX, prev_w / W_MAX,
+    ]))
+    return np.concatenate(parts).astype(np.float64)
 
 
 def encode_action(v, w):
@@ -142,6 +158,45 @@ def teacher(pose, goal, bins):
     return v, w
 
 
+def render_frame(pose, obstacles, rng=None):
+    """Псевдокадр «камеры» (FRAME_H x FRAME_W, float 0..1).
+
+    Каждый столбец — направление в FOV; яркость ~ близость препятствия
+    в этом направлении, вертикальный градиент имитирует перспективу.
+    Заменяется реальным кадром camera_capture (фаза 2), разметка та же.
+    """
+    ox, oy, yaw = pose[0], pose[1], pose[2]
+    cols = np.linspace(-FOV / 2.0, FOV / 2.0, FRAME_W) + yaw
+    d = np.stack([np.cos(cols), np.sin(cols)], axis=1)  # (W,2)
+
+    depth = np.full(FRAME_W, MAX_RANGE)
+    if len(obstacles):
+        c = np.asarray(obstacles, dtype=float)
+        oc = c[:, :2] - np.array([ox, oy])
+        tca = d @ oc.T
+        d2 = np.sum(oc * oc, axis=1)[None, :] - tca * tca
+        disc = (c[:, 2] ** 2)[None, :] - d2
+        hit = (tca > 0) & (disc > 0)
+        tt = np.where(hit, tca - np.sqrt(np.maximum(disc, 0.0)), np.inf)
+        depth = np.minimum(depth, tt.min(axis=1))
+
+    # стены: аналогично cast, но только в пределах кадра
+    dx, dy = d[:, 0], d[:, 1]
+    ex, ey = np.abs(dx) > 1e-9, np.abs(dy) > 1e-9
+    tx = np.where(ex, (np.where(dx > 0, HALF, -HALF) - ox) / np.where(ex, dx, 1.0), np.inf)
+    ty = np.where(ey, (np.where(dy > 0, HALF, -HALF) - oy) / np.where(ey, dy, 1.0), np.inf)
+    depth = np.minimum(depth, np.minimum(tx, ty))
+    depth = np.clip(depth, 0.0, MAX_RANGE)
+
+    # яркость: ближе -> темнее (как тень объекта), плюс шум «датчика»
+    lum = (depth / MAX_RANGE)[None, :]  # (1, W)
+    grad = np.linspace(0.85, 1.0, FRAME_H)[:, None]  # лёгкая перспектива по вертикали
+    frame = np.clip(lum * grad, 0.0, 1.0)
+    if rng is not None:
+        frame = frame + rng.normal(0.0, 0.02, frame.shape)
+    return np.clip(frame, 0.0, 1.0)
+
+
 def step(pose, v, w):
     x, y, yaw = pose
     yaw = wrap(yaw + w * DT)
@@ -151,10 +206,11 @@ def step(pose, v, w):
 
 
 def rollout(rng, policy="teacher", params=None, max_steps=220, noise=0.25,
-            collect=True, label_teacher=False):
+            collect=True, label_teacher=False, camera=False):
     """Один эпизод. Возвращает (samples|None, success, collision, steps).
 
     label_teacher=True — при езде ученика метки берутся у учителя (DAgger).
+    camera=True — в obs добавляется псевдокадр (фаза 2).
     """
     pose, goal, obs_geo = make_scene(rng)
     samples, prev_v, prev_w = [], 0.0, 0.0
@@ -162,7 +218,8 @@ def rollout(rng, policy="teacher", params=None, max_steps=220, noise=0.25,
     for _ in range(max_steps):
         bins = cast(pose, obs_geo)
         bearing, dist = _goal_in_pose(pose, goal)
-        ob = build_obs(bins, bearing, dist, prev_v, prev_w)
+        frame = render_frame(pose, obs_geo, rng=rng) if camera else None
+        ob = build_obs(bins, bearing, dist, prev_v, prev_w, frame=frame)
         if policy == "teacher" or params is None:
             v, w = teacher(pose, goal, bins)
             tv, tw = v, w
@@ -190,12 +247,12 @@ def rollout(rng, policy="teacher", params=None, max_steps=220, noise=0.25,
     return samples, False, collision, len(samples)
 
 
-def generate(rng, episodes=120, max_steps=220):
+def generate(rng, episodes=120, max_steps=220, camera=False):
     """Данные от учителя (с шумом исследования)."""
     X, Y = [], []
     succ = col = 0
     for _ in range(episodes):
-        samples, ok, c, _n = rollout(rng, policy="teacher", max_steps=max_steps)
+        samples, ok, c, _n = rollout(rng, policy="teacher", max_steps=max_steps, camera=camera)
         X.extend(s[0] for s in samples)
         Y.extend(s[1] for s in samples)
         succ += int(ok)
@@ -203,13 +260,14 @@ def generate(rng, episodes=120, max_steps=220):
     return np.array(X), np.array(Y), {"episodes": episodes, "success": succ, "collision": col}
 
 
-def generate_dagger(rng, params, episodes=40, max_steps=220):
+def generate_dagger(rng, params, episodes=40, max_steps=220, camera=False):
     """DAgger: ученик едет сам, метки ставит учитель на посещённых состояниях."""
     X, Y = [], []
     succ = col = 0
     for _ in range(episodes):
         samples, ok, c, _n = rollout(rng, policy="student", params=params,
-                                     max_steps=max_steps, collect=True, label_teacher=True)
+                                     max_steps=max_steps, collect=True,
+                                     label_teacher=True, camera=camera)
         X.extend(s[0] for s in samples)
         Y.extend(s[1] for s in samples)
         succ += int(ok)
@@ -217,22 +275,23 @@ def generate_dagger(rng, params, episodes=40, max_steps=220):
     return np.array(X), np.array(Y), {"episodes": episodes, "success": succ, "collision": col}
 
 
-def evaluate(rng, params, episodes=200, max_steps=300):
+def evaluate(rng, params, episodes=200, max_steps=300, camera=False):
     succ = col = 0
     for _ in range(episodes):
         _s, ok, c, _n = rollout(rng, policy="student", params=params,
-                                max_steps=max_steps, noise=0.0, collect=False)
+                                max_steps=max_steps, noise=0.0, collect=False,
+                                camera=camera)
         succ += int(ok)
         col += int(c)
     return {"episodes": episodes, "success": succ, "collision": col,
             "success_rate": round(succ / episodes, 3)}
 
 
-def evaluate_teacher(rng, episodes=200, max_steps=300):
+def evaluate_teacher(rng, episodes=200, max_steps=300, camera=False):
     succ = col = 0
     for _ in range(episodes):
         _s, ok, c, _n = rollout(rng, policy="teacher", max_steps=max_steps,
-                                noise=0.0, collect=False)
+                                noise=0.0, collect=False, camera=camera)
         succ += int(ok)
         col += int(c)
     return {"episodes": episodes, "success": succ, "collision": col,

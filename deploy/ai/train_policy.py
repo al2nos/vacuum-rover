@@ -32,13 +32,15 @@ def main():
     ap.add_argument("--eval-episodes", type=int, default=200)
     ap.add_argument("--dagger", type=int, default=2)
     ap.add_argument("--dagger-episodes", type=int, default=40)
+    ap.add_argument("--camera", action="store_true",
+                    help="камерная ветка (фаза 2): в obs добавляется псевдокадр")
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
     t0 = time.time()
 
     print(f"[data] генерация: {args.episodes} эпизодов...")
-    X, Y, gen = sim.generate(rng, episodes=args.episodes)
+    X, Y, gen = sim.generate(rng, episodes=args.episodes, camera=args.camera)
     print(f"[data] {len(X)} переходов, учитель: success {gen['success']}/{gen['episodes']}, "
           f"collision {gen['collision']}  ({time.time() - t0:.1f} с)")
 
@@ -52,7 +54,8 @@ def main():
 
     for r in range(1, args.dagger + 1):
         print(f"[dagger {r}] ученик едет сам, метки — учитель...")
-        Xd, Yd, dg = sim.generate_dagger(rng, params, episodes=args.dagger_episodes)
+        Xd, Yd, dg = sim.generate_dagger(rng, params, episodes=args.dagger_episodes,
+                                         camera=args.camera)
         print(f"[dagger {r}] +{len(Xd)} переходов (success {dg['success']}/{dg['episodes']})")
         X = np.concatenate([X, Xd])
         Y = np.concatenate([Y, Yd])
@@ -61,8 +64,8 @@ def main():
         print(f"[dagger {r}] best val {rep['best_val']:.5f} на эпохе {rep['best_epoch']}")
 
     print(f"[eval] ученик, {args.eval_episodes} заездов...")
-    ev = sim.evaluate(rng, params, episodes=args.eval_episodes)
-    ev_teacher = sim.evaluate_teacher(rng, episodes=args.eval_episodes)
+    ev = sim.evaluate(rng, params, episodes=args.eval_episodes, camera=args.camera)
+    ev_teacher = sim.evaluate_teacher(rng, episodes=args.eval_episodes, camera=args.camera)
     print(f"[eval] ученик:  {ev}")
     print(f"[eval] учитель: {ev_teacher}")
 
@@ -76,14 +79,16 @@ def main():
         "w_max": sim.W_MAX,
         "robot_radius": sim.ROBOT_R,
         "goal_radius": sim.GOAL_R,
-        "camera": False,
+        "camera": bool(args.camera),
+        "frame_shape": [sim.FRAME_H, sim.FRAME_W] if args.camera else None,
         "trained": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "data": {"episodes": args.episodes, "transitions": int(len(X))},
         "eval": ev,
         "teacher_eval": ev_teacher,
     }
     model.save_policy(args.out, params, meta)
-    print(f"[save] {args.out} (+ .json)  {os.path.getsize(args.out) / 1024:.1f} КБ")
+    npz_path = args.out if args.out.endswith(".npz") else args.out + ".npz"
+    print(f"[save] {npz_path} (+ .json)  {os.path.getsize(npz_path) / 1024:.1f} КБ")
     print(json.dumps({"student": ev, "teacher": ev_teacher}, ensure_ascii=False))
 
 

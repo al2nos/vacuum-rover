@@ -566,10 +566,37 @@ DHCP заменён на статику на всех шести платах (n
 - Правка в репо: `deploy/ai/camera_capture.py` — импорт cv2 стал ленивым
   (камера = фаза 2/3, opencv на Tinker пока не ставим).
 
-**ROS 2 / Nav2 — не восстанавливаем**: текущий стек (MQTT + numpy-политика)
-в ROS не нуждается; бывший `/opt/ros/lyrical` (793 МБ) + Nav2/SLAM — этап
-навигации (фаза карт), когда дойдём — поднимать в k3s-поде на воркере, не на
-мастере. Решение зафиксировано 2026-12-06.
+**ROS 2 / Nav2 — установлены и подняты (2026-12-07, решение владельца)**:
+- Tinker — Ubuntu 26.04 (resolute), ROS lyrical встал из apt (328 пакетов,
+  включая nav2/slam/rosbridge; /opt/ros/lyrical восстановлен).
+- Все ROS-сервисы на Tinker (enabled+active): `rover_lidar_ros` (scan.json →
+  /scan), `rover_tf` (TF-дерево), `rover_bridge` (ROS↔MQTT: /map, /odom,
+  /cmd_vel→cmd/teleop), `slam_toolbox`, `nav2_bringup`, `rosbridge` (websocket
+  9090), `rover-recorder` (датасет). Домен DDS: `ROS_DOMAIN_ID=77` (в юнитах).
+- RAM мастера: ~1440 МБ занято / ~530 МБ available + zram 1.9 ГБ — ROS-стек
+  на мастере тяжёлый, но живёт; пока лидар не подключен, SLAM/Nav2 ждут /scan.
+- **node1–node5 ROS не получат через apt**: Armbian на Debian 13 (trixie,
+  Python 3.13), а ROS lyrical собирается только под Ubuntu (libpython3.14,
+  boost 1.90 недоступны — установка на node1 падает по зависимостям).
+  Воркеры остаются чистыми k3s-агентами; если позже понадобится ROS на
+  воркере — вариант: container-образ (podman/docker) или upgrade ОС плат.
+- rover-policy-node (numpy MLP) остаётся параллельным путём; ROS/Nav2 —
+  для фазы карт/навигации, включится по /scan после подключения лидара.
+
+## AI-каркас: камерная ветка + записывальщик (2026-12-07)
+
+- `deploy/ai/rover_policy/sim.py`: псевдокамера (`render_frame`, 24x32, FOV
+  120°) — симулятор рендерит кадр из геометрии сцены; obs = скан(120) +
+  кадр(768) + цель(3) + prev(2) = 893 входа.
+- `train_policy.py --camera` — обучение камерной модели (DAgger работает).
+  Смоук-тест: 131k параметров, ~1 МБ npz, success 62.5% на крошечном датасете.
+- `policy_infer.py`: `prep_frame()` — кадр любого разрешения (640x480 и т.п.)
+  сводится к `frame_shape` из мета без cv2; проверка `input_dim`.
+- `deploy/node-agent/rover_recorder.py` + `rover-recorder.service` — пары
+  «скан → действие» (человек/автономка) в `/var/lib/rover/dataset-*.jsonl`
+  для дообучения на реальных поездках.
+- Прод-политика на борту — прежняя v1 (только лидар, success 64.5%);
+  камерная v2 — каркас, в прод не выкладывается, пока нет реальных кадров.
 
 ## Runbook: восстановление k3s-кластера с нуля
 
