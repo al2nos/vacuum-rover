@@ -220,6 +220,13 @@ def on_message(client, _u, msg):
                     "occupied": st["map"]["occupied"],
                     "data": st["map"]["data"], "info": st["map"]["info"]})
             return
+        if name == "nav":
+            st["online"] = True
+            st["nav"] = payload
+            if loop:
+                loop.call_soon_threadsafe(broadcast, {
+                    "type": "nav", "node": node, **payload})
+            return
         if name == "log":
             line = str(payload.get("line") or "")
             prev = st["last_log"]
@@ -355,6 +362,26 @@ def api_get_config(node: str):
 async def api_set_config(node: str, body: dict):
     mqttc.publish(f"rover/{node}/config/set",
                   json.dumps(body), retain=True)
+    return JSONResponse({"ok": True, "node": node})
+
+
+@app.post("/api/nav/{node}/goal")
+async def api_nav_goal(node: str, body: dict):
+    """Цель для Nav2 через rover_bridge (MQTT rover/<node>/nav/goal)."""
+    try:
+        x = float(body["x"])
+        y = float(body["y"])
+        yaw = float(body.get("yaw") or 0.0)
+    except (KeyError, TypeError, ValueError):
+        return JSONResponse({"ok": False, "error": "нужны числовые x, y"}, status_code=400)
+    mqttc.publish(f"rover/{node}/nav/goal",
+                  json.dumps({"x": x, "y": y, "yaw": yaw, "ts": time.time()}))
+    return JSONResponse({"ok": True, "node": node, "goal": {"x": x, "y": y, "yaw": yaw}})
+
+
+@app.post("/api/nav/{node}/cancel")
+async def api_nav_cancel(node: str):
+    mqttc.publish(f"rover/{node}/nav/cancel", json.dumps({"ts": time.time()}))
     return JSONResponse({"ok": True, "node": node})
 
 

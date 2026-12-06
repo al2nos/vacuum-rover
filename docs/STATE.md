@@ -606,7 +606,14 @@ DHCP заменён на статику на всех шести платах (n
   слайдер скорости 10–100%, поддержка клавиатуры (стрелки = ехать,
   Space = стоп), live-индикация vx/wz, тумблер нейронки (ai_enabled через
   config/set), отправка телепа каждые 200 мс только при вводе (dead-man).
-- Копия в репо `deploy/console/static/index.html` = прод на VDS.
+- Цели Nav2: поле X/Y (или клик по карте → м) → POST /api/nav/<node>/goal
+  → MQTT rover/<node>/nav/goal → rover_bridge → action /navigate_to_pose;
+  «Отмена» → nav/cancel; статус — telemetry/nav → WS → строка на карте.
+- Нейронка: живой статус решений из telemetry/ai (v, w, min_clearance,
+  blocked) — видны в блоке «Нейронка», пропадают через 10 с тишины.
+- Копия в репо `deploy/console/{app.py,static/index.html}` = прод на VDS;
+  `rover_bridge.py` переписан начисто (репо-версия была побита синком,
+  на борту — рабочая) + ветка целей Nav2.
 
 ## Runbook: восстановление k3s-кластера с нуля
 
