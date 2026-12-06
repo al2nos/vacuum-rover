@@ -12,12 +12,19 @@ from __future__ import annotations
 
 import threading
 
-import cv2
 import numpy as np
+
+try:  # cv2 нужен только когда реально используется камера (фаза 2/3)
+    import cv2  # noqa: F401
+    _CV2_ERR = None
+except ImportError as _e:  # pragma: no cover
+    _CV2_ERR = str(_e)
 
 
 class Camera:
     def __init__(self, dev: int | str = 0, w: int | None = None, h: int | None = None):
+        if _CV2_ERR:
+            raise RuntimeError(f"opencv-python не установлен: {_CV2_ERR} — камера отключена")
         src = str(dev)
         self.cap = cv2.VideoCapture(src)
         if not self.cap.isOpened():

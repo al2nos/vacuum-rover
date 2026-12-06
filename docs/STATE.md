@@ -550,6 +550,27 @@ DHCP заменён на статику на всех шести платах (n
 - Правило дальнейшей раскладки: лидар-нода — только Tinker (UART физически там,
   hostNetwork); инференс политики, камера, обработка — на node1–5.
 
+## Возврат полётного стека на Tinker (2026-12-06)
+
+Восстановлен лидар/AI-стек (до подключения лидара владельцем):
+
+- `/opt/rover-agent`: `agent.py`, `lidar_delta.py`, `rover_policy_node.py` + venv
+  (paho-mqtt, psutil, numpy).
+- `/opt/rover-policy`: `policy_infer.py`, `camera_capture.py`, `policy.npz`, `policy.json`.
+- `/etc/rover/agent.env`: `ROVER_NODE=tinker`, `ROVER_BROKER=10.77.0.1`,
+  `ROVER_MQTT_USER=tinker` (пароль обновлён в mosquitto на VDS, в git не попадает),
+  `ROVER_POLICY_ENABLED=false` (политика выключена до подключения лидара — fail-safe).
+- Сервисы enabled+active: `rover-lidar` (декодер UART, ждёт данные — 0 пакетов),
+  `rover-agent` (подключён к брокеру как пользователь `tinker`),
+  `rover-policy` (готов, ждёт свежий scan).
+- Правка в репо: `deploy/ai/camera_capture.py` — импорт cv2 стал ленивым
+  (камера = фаза 2/3, opencv на Tinker пока не ставим).
+
+**ROS 2 / Nav2 — не восстанавливаем**: текущий стек (MQTT + numpy-политика)
+в ROS не нуждается; бывший `/opt/ros/lyrical` (793 МБ) + Nav2/SLAM — этап
+навигации (фаза карт), когда дойдём — поднимать в k3s-поде на воркере, не на
+мастере. Решение зафиксировано 2026-12-06.
+
 ## Runbook: восстановление k3s-кластера с нуля
 
 Если мастер или агенты потерялись (переустановка ОС, смена платы):
