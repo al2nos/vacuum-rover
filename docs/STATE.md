@@ -501,8 +501,14 @@ keeper'а, которая теперь предоставляет резервн
   `/var/lib/rancher/k3s/server/token` (на мастере); в git не попадает.
 - Роли: `tinkerboard-2` — control-plane, node1–node5 — `worker` (метка
   `node-role.kubernetes.io/worker=`).
-- Системные поды: coredns, traefik (+svclb DaemonSet), metrics-server, local-path —
-  Running; подов в не-Running состоянии не было.
+- Системные поды: coredns, metrics-server, local-path — Running. **Traefik и
+  servicelb (svclb) удалены с мастера для разгрузки** (Ingress в кластере не
+  используется, реверс-прокси — nginx на VDS): deployment/daemonset/service
+  удалены, HelmChart-ресурсы `traefik`/`traefik-crd` удалены, манифест
+  `traefik.yaml` убран, поставлены `.skip`-файлы (`traefik.skip`,
+  `servicelb.skip` в `/var/lib/rancher/k3s/server/manifests`) — k3s не
+  переустановит их при рестарте. RAM мастера после удаления ~1.0–1.1 ГБ занято
+  (было ~1.4 ГБ).
 
 - Доступ: мастер — `sudo k3s kubectl ...`; для orangepi — kubeconfig в
   `/home/orangepi/.kube/config` + `KUBECONFIG=/home/orangepi/.kube/config kubectl ...`.
