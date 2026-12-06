@@ -1,9 +1,9 @@
 {
   "repo": "https://github.com/al2nos/vacuum-rover",
   "status": {
-    "stage": "этап 0 · готово",
-    "title": "первый лидар в строю",
-    "detail": "Delta-2A (2C PRO) → MQTT → живая карта на пульте, 5 Гц / 360 точек"
+    "stage": "инфраструктура · готово",
+    "title": "пять Orange Pi в WireGuard",
+    "detail": "eMMC, чистые системы, живой мониторинг плат на 3dlb.ru"
   },
   "hero": {
     "title": "4WD-ровер из двух мёртвых пылесосов",
@@ -32,6 +32,11 @@
   "arch": [
     "Tinker Board 2   10.77.0.11   — лидара, стерео, ROS 2, навигация",
     "Orange Pi 3      10.77.0.12   — телеуправление, стрим, дашборд",
+    "Orange Pi 3 LTS  10.77.0.13   — node1 · eMMC, агент мониторинга",
+    "Orange Pi 3 LTS  10.77.0.14   — node2 · eMMC, агент мониторинга",
+    "Orange Pi 3 LTS  10.77.0.15   — node3 · eMMC, агент мониторинга",
+    "Orange Pi 3 LTS  10.77.0.16   — node4 · eMMC, агент мониторинга",
+    "Orange Pi 3 LTS  10.77.0.17   — node5 · eMMC, агент мониторинга",
     "Orange Pi Zero 2 W            — резерв / ровер B",
     "VDS 3dlb.ru      10.77.0.1    — WireGuard-хаб, этот сайт, дашборд флотилии"
   ],
@@ -42,10 +47,10 @@
     },
     {
       "title": "Дашборд флотилии",
-      "text": "Статическая сводка по узлам сети. Живая телеметрия, карта лидара и управление — в пульте.",
+      "text": "Статическая сводка по узлам сети плюс живой мониторинг одноплатников: температура, load average, RAM, диск, uptime. Живая телеметрия, карта лидара и управление — в пульте.",
       "link": {
-        "url": "/dashboard/",
-        "label": "Открыть дашборд"
+        "url": "/nodes/",
+        "label": "Мониторинг узлов"
       },
       "link2": {
         "url": "/console/",
@@ -74,6 +79,41 @@
       "ip": "10.77.0.12",
       "state": "waiting",
       "note": "ожидает: подключение к проекту"
+    },
+    {
+      "name": "node1 — Orange Pi 3 LTS",
+      "role": "узел 1 · eMMC, агент мониторинга",
+      "ip": "10.77.0.13",
+      "state": "online",
+      "note": "WireGuard, чистовая система"
+    },
+    {
+      "name": "node2 — Orange Pi 3 LTS",
+      "role": "узел 2 · eMMC, агент мониторинга",
+      "ip": "10.77.0.14",
+      "state": "online",
+      "note": "WireGuard, чистовая система"
+    },
+    {
+      "name": "node3 — Orange Pi 3 LTS",
+      "role": "узел 3 · eMMC, агент мониторинга",
+      "ip": "10.77.0.15",
+      "state": "online",
+      "note": "WireGuard, чистовая система"
+    },
+    {
+      "name": "node4 — Orange Pi 3 LTS",
+      "role": "узел 4 · eMMC, агент мониторинга",
+      "ip": "10.77.0.16",
+      "state": "online",
+      "note": "WireGuard, чистовая система"
+    },
+    {
+      "name": "node5 — Orange Pi 3 LTS",
+      "role": "узел 5 · eMMC, агент мониторинга",
+      "ip": "10.77.0.17",
+      "state": "online",
+      "note": "WireGuard, чистовая система"
     },
     {
       "name": "Orange Pi Zero 2 W — резерв",

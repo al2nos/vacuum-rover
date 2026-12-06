@@ -99,6 +99,11 @@ CSS = """
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px}
   .dot.wait{background:var(--orange)}
   .dot.off{background:var(--dim)}
+  .dot.bad{background:#f85149}
+  .node .metrics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .node .metrics span{font-size:12px;color:var(--dim);background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+  .muted.small{font-size:12px}
+  .live-status{color:var(--dim);font-size:13px;margin:6px 0 14px}
 """
 
 NAV = [
@@ -106,8 +111,57 @@ NAV = [
     ("/stages/", "Этапы"),
     ("/kb/", "База знаний"),
     ("/dashboard/", "Дашборд"),
+    ("/nodes/", "Узлы"),
     ("/console/", "Пульт"),
 ]
+
+LIVE_JS = """
+<script>
+(function(){
+  const el = document.getElementById('fleet');
+  if (!el) return;
+  const fmt = s => {
+    if (s == null) return '—';
+    const d = Math.floor(s/86400), h = Math.floor((s%86400)/3600), m = Math.floor((s%3600)/60);
+    if (d) return d + 'д ' + h + 'ч';
+    if (h) return h + 'ч ' + m + 'м';
+    return m + 'м';
+  };
+  const num = (v, suffix) => (typeof v === 'number' && isFinite(v) ? v + (suffix || '') : '—');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function refresh(){
+    try {
+      const res = await fetch('/console/api/hosts', {cache:'no-store'});
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const hosts = await res.json();
+      el.innerHTML = hosts.map(h => {
+        const on = !!h.online;
+        return '<div class="card node">' +
+          '<h3><span class="dot' + (on ? '' : ' bad') + '"></span>' + esc(h.name) + '</h3>' +
+          '<p class="muted">' + esc(h.ip) + ' · ' + esc(h.role) + '</p>' +
+          (on
+            ? '<div class="metrics">' +
+                '<span>CPU ' + num(h.cpu_temp_c, ' °C') + '</span>' +
+                '<span>LA ' + num(h.load1) + '</span>' +
+                '<span>RAM ' + num(h.mem_used_pct, '%') + '</span>' +
+                '<span>диск ' + num(h.disk_used_pct, '%') + '</span>' +
+                '<span>uptime ' + fmt(h.uptime_s) + '</span>' +
+              '</div>'
+            : '<p class="muted">офлайн · ' + esc(h.error || 'нет ответа') + '</p>') +
+          '<p class="muted small">' + esc(h.board) + (h.kernel ? ' · ' + esc(h.kernel) : '') + '</p>' +
+          '</div>';
+      }).join('');
+      const st = document.getElementById('fleet-status');
+      if (st) st.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
+    } catch (e) {
+      el.innerHTML = '<div class="card"><p class="muted">нет связи с пультом: ' + esc(e.message) + '</p></div>';
+    }
+  }
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+"""
 
 
 def esc(value):
@@ -248,14 +302,61 @@ def render_dashboard(site):
   <div class="crumb"><a href="/">Проект</a> / Дашборд</div>
   {status_banner(site)}
   <h1>Дашборд флотилии</h1>
-  <p style="color:var(--dim);margin-bottom:28px">vacuum-rover · сеть 10.77.0.0/24 · сводка обновляется вместе с docs/</p>
+  <p style="color:var(--dim);margin-bottom:20px">vacuum-rover · сеть 10.77.0.0/24 · живой статус узлов и статическая сводка</p>
+
+  <h2>Одноплатники — живой статус</h2>
+  <p class="live-status" id="fleet-status">обновление каждые 5 секунд</p>
+  <div class="cards" id="fleet">
+    <div class="card"><p class="muted">загрузка…</p></div>
+  </div>
+
+  <h2>Состав сети</h2>
   <div class="cards">
 {cards}
   </div>
   <p style="color:var(--dim);font-size:13px;margin-top:32px">Живая телеметрия, карта лидара и управление — в
-  <a href="/console/">пульте</a>. Эта страница — статическая сводка по узлам.</p>
+  <a href="/console/">пульте</a>. Подробный мониторинг плат — на странице
+  <a href="/nodes/">«Узлы»</a>.</p>
+  {LIVE_JS}
 </div>"""
     return page(site, "Дашборд", body, "/dashboard/")
+
+
+def render_nodes(site):
+    rows = "\n".join(
+        f'      <tr><td>{esc(n["name"])}</td><td>{esc(n["ip"])}</td>'
+        f'<td>{esc(n["role"])}</td><td>{esc(n["state"])}</td></tr>'
+        for n in site["nodes"])
+    body = f"""<div class="wrap">
+  <div class="crumb"><a href="/">Проект</a> / Узлы</div>
+  {status_banner(site)}
+  <h1>Одноплатники</h1>
+  <p style="color:var(--dim);max-width:820px">Живой статус пяти Orange Pi 3 LTS и Tinker Board 2
+  через WireGuard-сеть 10.77.0.0/24. На каждом узле работает агент <code>node-status</code>
+  (HTTP/JSON на WG-адресе, порт 9101); пульт опрашивает их раз в 10 секунд.</p>
+  <p class="live-status" id="fleet-status">обновление каждые 5 секунд</p>
+  <div class="cards" id="fleet">
+    <div class="card"><p class="muted">загрузка…</p></div>
+  </div>
+
+  <h2>Состав сети</h2>
+  <table>
+    <thead><tr><th>Узел</th><th>IP</th><th>Роль</th><th>Статус</th></tr></thead>
+    <tbody>
+{rows}
+    </tbody>
+  </table>
+
+  <h2>Что показывает мониторинг</h2>
+  <ul>
+    <li>CPU: температура SoC (<code>cpu_temp_c</code>) и load average;</li>
+    <li>RAM: занято МБ и процент (<code>mem_used_mb</code>, <code>mem_used_pct</code>);</li>
+    <li>диск: занято ГБ и процент корневой ФС;</li>
+    <li>uptime и ядро — чтобы видеть перезагрузки и обновления.</li>
+  </ul>
+  {LIVE_JS}
+</div>"""
+    return page(site, "Узлы", body, "/nodes/")
 
 
 def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
@@ -329,6 +430,12 @@ def main():
     out = out_dir / "dashboard" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render_dashboard(site), encoding="utf-8")
+    print(f"  {out}")
+
+    print("Nodes:")
+    out = out_dir / "nodes" / "index.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render_nodes(site), encoding="utf-8")
     print(f"  {out}")
 
     print("KB:")

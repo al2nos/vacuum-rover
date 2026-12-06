@@ -15,11 +15,13 @@ nginx проксирует /console/ → 127.0.0.1:8080.
 См. протокол: docs/protocol.md
 """
 import asyncio
+import concurrent.futures
 import json
 import os
 import sqlite3
 import threading
 import time
+import urllib.request
 from collections import deque
 from pathlib import Path
 
@@ -41,6 +43,21 @@ ONLINE_TIMEOUT = 15.0
 TOPIC_TELEMETRY = "rover/+/telemetry/+"
 TOPIC_CONFIG = "rover/+/config"
 TOPIC_STATUS = "rover/+/status"
+
+# --- одноплатники: живой мониторинг через WG (агент node-status:9101) ---
+HOST_PORT = 9101
+HOSTS = [
+    {"name": "tinker", "ip": "10.77.0.11", "role": "Tinker Board 2 · лидары, ROS 2"},
+    {"name": "node1", "ip": "10.77.0.13", "role": "Orange Pi 3 LTS · узел 1"},
+    {"name": "node2", "ip": "10.77.0.14", "role": "Orange Pi 3 LTS · узел 2"},
+    {"name": "node3", "ip": "10.77.0.15", "role": "Orange Pi 3 LTS · узел 3"},
+    {"name": "node4", "ip": "10.77.0.16", "role": "Orange Pi 3 LTS · узел 4"},
+    {"name": "node5", "ip": "10.77.0.17", "role": "Orange Pi 3 LTS · узел 5"},
+]
+host_state = {
+    h["name"]: {**h, "online": False, "checked_at": 0.0, "error": "нет данных"}
+    for h in HOSTS
+}
 
 # --- state ---
 db_lock = threading.Lock()
@@ -83,6 +100,52 @@ def msg_rate(st, source):
     while q and q[0] < now - SCAN_RATE_WINDOW:
         q.popleft()
     return round(len(q) / SCAN_RATE_WINDOW, 2)
+
+
+# --- мониторинг одноплатников ---
+def poll_host(host):
+    """Опрашивает node-status агент узла по WG. Ошибка = offline."""
+    started = time.time()
+    try:
+        with urllib.request.urlopen(
+                f"http://{host['ip']}:{HOST_PORT}/status", timeout=3) as resp:
+            data = json.load(resp)
+        return {**host, **data, "online": True,
+                "latency_ms": round((time.time() - started) * 1000, 1),
+                "checked_at": time.time(), "error": None}
+    except Exception as exc:
+        return {**host, "online": False, "checked_at": time.time(),
+                "error": type(exc).__name__}
+
+
+def host_poller():
+    """Фоновый опрос раз в 10 с: live-состояние + история в SQLite."""
+    while True:
+        try:
+            with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=len(HOSTS)) as pool:
+                results = list(pool.map(poll_host, HOSTS))
+            now = time.time()
+            for item in results:
+                host_state[item["name"]] = item
+                if not item["online"]:
+                    continue
+                for metric in ("cpu_temp_c", "load1", "mem_used_pct",
+                               "disk_used_pct", "uptime_s"):
+                    value = item.get(metric)
+                    if isinstance(value, (int, float)):
+                        with db_lock:
+                            db.execute("INSERT INTO metrics VALUES(?,?,?,?)",
+                                       (item["name"], metric, now,
+                                        float(value)))
+                if loop:
+                    loop.call_soon_threadsafe(broadcast,
+                                              {"type": "host", **item})
+            with db_lock:
+                db.commit()
+        except Exception:
+            pass
+        time.sleep(10)
 
 
 # --- mqtt ---
@@ -230,6 +293,12 @@ async def startup():
         db.execute("DELETE FROM metrics WHERE ts < ?",
                    (time.time() - RETENTION_DAYS * 86400,))
         db.commit()
+    threading.Thread(target=host_poller, daemon=True).start()
+
+
+@app.get("/api/hosts")
+def api_hosts():
+    return JSONResponse([host_state[h["name"]] for h in HOSTS])
 
 
 @app.get("/api/nodes")

@@ -1,0 +1,16 @@
+[Unit]
+Description=Node status agent (JSON for 3dlb.ru monitoring) — %I
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Environment=NODE_STATUS_BIND=%I
+Environment=NODE_STATUS_PORT=9101
+ExecStart=/usr/bin/python3 /opt/node-status/agent.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

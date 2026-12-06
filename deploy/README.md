@@ -158,3 +158,25 @@ server {
   из сниппета выше;
 - сайт целиком под одним общим basic-auth логином; пароль стоит
   ротировать после любого попадания в чат/лог.
+
+## Мониторинг одноплатников (node-status)
+
+На каждом узле (Tinker + node1–node5) стоит лёгкий агент
+`deploy/node-agent/node_status.py`: stdlib HTTP-сервер на WG-адресе,
+порт 9101, эндпоинт `/status`. Отдаёт hostname, плату, ядро, uptime,
+load1/5/15, температуру SoC, RAM и диск.
+
+Установка на узел:
+
+```bash
+sudo bash deploy/node-agent/install-node-status.sh 10.77.0.13
+```
+
+В текущем деплое на узлах стоит статический юнит `node-status.service`
+с `Environment=NODE_STATUS_BIND=<wg-ip>`. В репозитории также есть
+шаблон `node-status@.service`; установщик создаёт инстанс
+`node-status@<wg-ip>.service` (эквивалентная схема).
+
+Пульт (`deploy/console/app.py`) опрашивает все узлы раз в 10 с,
+складывает метрики в SQLite и отдаёт `GET /api/hosts`. Сайт показывает
+их на `/dashboard/` (блок «Одноплатники — живой статус») и `/nodes/`.

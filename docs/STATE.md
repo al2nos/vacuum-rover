@@ -1,6 +1,6 @@
 # STATE.md — текущее состояние проекта
 
-Последнее обновление: 2026-12-02 (нейросеть rover-policy phase 1; лидар №2 в ожидании мотора)
+Последнее обновление: 2026-12-06 (пять Orange Pi: eMMC, очистка, WireGuard, мониторинг на сайте, Wi-Fi — один резервный AP; k3s-кластер на 6 платах)
 
 ## Модель работы
 
@@ -398,6 +398,120 @@ Fail-safe: скан свежий (<2 s) → иначе стоп; `min_clearance 
 `/api/nodes`: `tinker online, lidar_hz 5.87, scan_age 0.0`;
 MQTT идут `lidar`, `map`, `odom`, `log`, `system`; в журнале загрузки
 цикла нет.
+
+## Сеть узлов: пять Orange Pi 3 LTS (2026-12-06)
+
+Задача владельца: на каждом Orange Pi 3 LTS оставить только систему,
+перевести ОС на eMMC (NAND), очистить пользовательские данные и подключить
+все платы к сайту через WireGuard; на 3dlb.ru добавить мониторинг плат.
+
+### Носители
+
+На всех пяти платах ОС уже стоит на **eMMC 8 ГБ** (`/dev/mmcblk2p1`, ext4,
+7.1 ГБ), а SD-карта 15 ГБ (`/dev/mmcblk0p1`, exfat) смонтирована в
+`/mnt/data` как отдельный диск. Переносить ничего не пришлось — система
+изначально на NAND/eMMC, SD использовалась как хранилище.
+
+### Очистка (оставлена только система)
+
+Удалено на всех узлах:
+
+- `k3s-agent` + `containerd` (k3s висел в `activating`, ~324 МБ на узел:
+  `/var/lib/rancher` 253 МБ + бинарь 71 МБ);
+- `/opt/cluster`, `/opt/cluster-logs`, `/opt/backup` — скрипты и стеки k3s;
+- кэш apt и списки пакетов.
+
+Дополнительно:
+
+- **node3** — `llama-server.service`, `/home/orangepi/llama*`,
+  `/home/orangepi/models` (1.5 ГБ GGUF), `ll.tgz`;
+- **node4** — restic-репозиторий и кэш на SD (`/mnt/data/restic-*`, 225 МБ);
+- **node5** — `brain-web`, `brain-collector`, `brain-git-sync`,
+  `obsidian-plugins` и `/opt/brain` (5.1 ГБ, единственная копия; удалено
+  по решению владельца без бэкапа).
+
+Итог: на каждом узле занято ~1.3 ГБ из 7.1 ГБ (было до 7.0 ГБ на node5),
+свободно ~5.5 ГБ; `/opt` пуст.
+
+### WireGuard
+
+Пиры выданы скриптом `/usr/local/bin/make-peer.sh` на VDS, конфиги
+разложены в `/etc/wireguard/wg0.conf`, сервис `wg-quick@wg0` включён:
+
+| Узел | WG-адрес | Публичный ключ (peer) |
+|---|---|---|
+| tinker | 10.77.0.11 | `jye6IX1Y0xuAK855kg3v+Jl2UrdlNF3JGTx7xmv4d14=` |
+| node1 | 10.77.0.13 | `zfmCMofLT1lFlCZR0To/BCguk90AOt2egWNIdBoU8SY=` |
+| node2 | 10.77.0.14 | `ij5YC/AHI2rtaO8rHs8/4dBug17rDWB9tT0imgQI93w=` |
+| node3 | 10.77.0.15 | `hmRWYcC62+o+2IUtDrfPLI2xqxf+6svpZNcUymRLuho=` |
+| node4 | 10.77.0.16 | `NO021Y+qvD75w/GocJpWzNmGEOFhOuiruUrJRzgT+Ak=` |
+| node5 | 10.77.0.17 | `9ksESMssU5/fxcYmaEgrfwKwezUMogMyKdIMRJ6fBAQ=` |
+
+Хаб — VDS `10.77.0.1` (`3dlb.ru:51820`). С VDS все шесть плат пингуются,
+RTT ~86–89 мс; handshake обновляется keepalive каждые 25 с.
+Пиры `10.77.0.11` (Тинкер) и `10.77.0.12` (OPi3-шлюз) не затронуты.
+
+### Мониторинг на сайте
+
+На каждой плате (включая Тинкер) стоит `node-status.service`:
+`/opt/node-status/agent.py`, stdlib HTTP-сервер на WG-адресе, порт 9101,
+эндпоинт `/status`. Отдаёт hostname, плату, ядро, uptime, load1/5/15,
+температуру SoC, RAM (МБ и %), диск (ГБ и %).
+
+В пульте (`/opt/rover-console/app.py`) добавлен фоновый опрос раз в 10 с и
+эндпоинт `GET /api/hosts`; метрики `cpu_temp_c`, `load1`, `mem_used_pct`,
+`disk_used_pct`, `uptime_s` пишутся в SQLite (история 7 дней).
+
+На сайте:
+
+- `/dashboard/` — блок «Одноплатники — живой статус» (обновление 5 с);
+- `/nodes/` — отдельная страница мониторинга + таблица состава сети;
+- в навигацию добавлен пункт «Узлы».
+
+Проверка: `curl http://10.77.0.13:9101/status` с VDS отдаёт JSON;
+`/console/api/hosts` возвращает 6 хостов (tinker + node1–node5).
+
+## Wi-Fi: один резервный AP (2026-12-06)
+
+По запросу владельца: Wi-Fi отключён на всех платах, кроме одной OPI —
+keeper'а, которая теперь предоставляет резервное соединение для всего
+кластера.
+
+- Keeper: Orange Pi **node2** (`192.168.1.235`, WG `10.77.0.14`). Wi-Fi включён:
+  `wlan0` UP, fallback-AP `OrangePi-Setup` / `orangepi-setup` (hostapd + dnsmasq),
+  сеть AP `192.168.10.1/24`, DHCP 192.168.10.50–150. Сервис `wifi-setup.service`
+  (enabled+active) управляет AP.
+- Отключено: tinker (`wlp1s0`), node1 (`wlan0`), node3 (`wlan0`), node4 (`wlan0`),
+  node5 (`wlan0`) — netplan-файл `30-wifis-dhcp.yaml` удалён, netplan-wpa +
+  wpa_supplicant выключены, интерфейс DOWN, адреса удалены.
+
+Осталась только одна Wi-Fi-линия в кластере — резервный канал keeper'а
+(сеть `192.168.10.0/24` через AP `OrangePi-Setup`).
+
+## Кластер k3s на шести платах (2026-12-06)
+
+По запросу владельца развёрнут кластер: **Tinker — мастер (control-plane)**, node1–node5 — рабочие.
+
+- Версия: k3s **v1.37.3+k3s1**, containerd **2.3.7-k3s1**, ОС arm64.
+- Мастер: `tinkerboard-2` (Tinker Board 2, LAN `192.168.1.123`, WG `10.77.0.11`),
+  `k3s.service` enabled+active, API — `https://10.77.0.11:6443` (сертификат содержит WG-адрес).
+- Агенты: node1–node5 (WG `10.77.0.13`–`.17`, LAN `.249/.235/.204/.221/.164`), unit
+  `k3s-agent.service`, `ExecStart=/usr/local/bin/k3s agent --token=... --server=https://10.77.0.11:6443`.
+- Токен join создан на мастере (`k3s token create <token>`), секрет только в
+  `/var/lib/rancher/k3s/server/token` (на мастере); в git не попадает.
+- Роли: `tinkerboard-2` — control-plane, node1–node5 — `worker` (метка
+  `node-role.kubernetes.io/worker=`).
+- Системные поды: coredns, traefik (+svclb DaemonSet), metrics-server, local-path —
+  Running; подов в не-Running состоянии не было.
+
+- Доступ: мастер — `sudo k3s kubectl ...`; для orangepi — kubeconfig в
+  `/home/orangepi/.kube/config` + `KUBECONFIG=/home/orangepi/.kube/config kubectl ...`.
+- Ресурсы: мастер ~1.45 ГБ RAM (2 ГБ + swap ~600 МБ), ноды ~250 МБ каждая из 2 ГБ;
+  диск ~24% занято.
+
+- Ручная установка агента (get.k3s.io через pipe `sh - agent` не работает): скачать
+  бинарник `k3s-arm64` в `/usr/local/bin/k3s`, unit `k3s-agent.service` с ExecStart
+  `/usr/local/bin/k3s agent --token=<token> --server=https://10.77.0.11:6443`, enable+start.
 
 ## Открытые вопросы
 
