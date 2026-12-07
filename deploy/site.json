@@ -31,13 +31,11 @@
   ],
   "arch": [
     "Tinker Board 2   10.77.0.11   — лидара, стерео, ROS 2, навигация",
-    "Orange Pi 3      10.77.0.12   — телеуправление, стрим, дашборд",
     "Orange Pi 3 LTS  10.77.0.13   — node1 · eMMC, агент мониторинга",
     "Orange Pi 3 LTS  10.77.0.14   — node2 · eMMC, агент мониторинга",
     "Orange Pi 3 LTS  10.77.0.15   — node3 · eMMC, агент мониторинга",
     "Orange Pi 3 LTS  10.77.0.16   — node4 · eMMC, агент мониторинга",
     "Orange Pi 3 LTS  10.77.0.17   — node5 · eMMC, агент мониторинга",
-    "Orange Pi Zero 2 W            — резерв / ровер B",
     "VDS 3dlb.ru      10.77.0.1    — WireGuard-хаб, этот сайт, дашборд флотилии"
   ],
   "net_cards": [
@@ -74,13 +72,6 @@
       "note": "k3s v1.37.3, только системные поды — Traefik выгружен"
     },
     {
-      "name": "Orange Pi 3 — шлюз",
-      "role": "телеуправление, стрим, дашборд",
-      "ip": "10.77.0.12",
-      "state": "waiting",
-      "note": "ожидает: подключение к проекту"
-    },
-    {
       "name": "node1 — Orange Pi 3 LTS",
       "role": "Worker k3s, вычисления",
       "ip": "10.77.0.13",
@@ -114,13 +105,6 @@
       "ip": "10.77.0.17",
       "state": "online",
       "note": "k3s-agent, статический IP 192.168.1.164"
-    },
-    {
-      "name": "Orange Pi Zero 2 W — резерв",
-      "role": "ровер B / план Б для Nav2",
-      "ip": "—",
-      "state": "paused",
-      "note": "ровер B на паузе"
     }
   ],
   "kb": [
