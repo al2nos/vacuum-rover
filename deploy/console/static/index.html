@@ -4,174 +4,504 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Пульт — vacuum-rover</title>
+<meta name="description" content="Пульт vacuum-rover: карта лидара, телеметрия узлов, телеуправление, цели Nav2 и нейросеть.">
+<meta name="theme-color" content="#f5f5f1">
+<script>
+(function(){try{var t=localStorage.getItem('vr-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t}}catch(e){}})();
+</script>
 <style>
-:root{--bg:#0d1117;--panel:#161b22;--line:#21262d;--text:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px}
-.wrap{max-width:1440px;margin:0 auto;padding:0 20px}
-header{border-bottom:1px solid var(--line);padding:14px 0;margin-bottom:24px}
-.logo{font-weight:700;text-decoration:none;color:var(--text)}.logo span{color:var(--accent)}
-nav a{color:var(--dim);text-decoration:none;margin-left:16px;font-size:13px}nav a:hover{color:var(--text)}
-h2{font-size:16px;margin:24px 0 12px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;cursor:pointer}
-.card:hover{border-color:var(--accent)}
-.card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.card h3{font-size:14px;display:flex;align-items:center;gap:8px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
-.dot.on{background:var(--green)}
-.mrow{display:flex;justify-content:space-between;margin-top:6px;font-size:13px}
-.mrow b{font-weight:600;color:var(--text)}
-.muted{color:var(--dim)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
-.row{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
-.row>.panel{flex:1;min-width:300px}
+/* vacuum-rover · консоль: та же дизайн-система, что и сайт */
+*,*::before,*::after{box-sizing:border-box}
+*{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:86px}
+:root{
+  color-scheme:light;
+  --font:"Inter","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono","SFMono-Regular",ui-monospace,Consolas,"Liberation Mono",monospace;
+  --bg:#f5f5f1; --bg-soft:#fafaf7; --surface:#ffffff; --surface-2:#efefe9;
+  --ink:#101216; --ink-2:#3b4049; --muted:#6f747d;
+  --line:rgba(16,18,22,.09); --line-strong:rgba(16,18,22,.17);
+  --accent:#2f5cff; --accent-2:#7b4dff; --on-accent:#ffffff;
+  --green:#0f8a4c; --orange:#a86400; --red:#c0342c;
+  --glow-1:rgba(47,92,255,.10); --glow-2:rgba(123,77,255,.08);
+  --shadow-sm:0 1px 2px rgba(16,18,22,.06);
+  --shadow:0 1px 2px rgba(16,18,22,.05),0 18px 40px -18px rgba(16,18,22,.22);
+  --side-w:248px; --radius:16px; --maxw:1360px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#07080b; --bg-soft:#0b0d11; --surface:#101318; --surface-2:#171b22;
+    --ink:#f2f4f8; --ink-2:#c3c8d2; --muted:#8b93a1;
+    --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.17);
+    --accent:#7f9dff; --accent-2:#b78cff; --on-accent:#0a0c10;
+    --green:#42d17e; --orange:#ffb454; --red:#ff6b63;
+    --glow-1:rgba(127,157,255,.13); --glow-2:rgba(183,140,255,.10);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.45);
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 22px 50px -20px rgba(0,0,0,.8);
+  }
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#07080b; --bg-soft:#0b0d11; --surface:#101318; --surface-2:#171b22;
+  --ink:#f2f4f8; --ink-2:#c3c8d2; --muted:#8b93a1;
+  --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.17);
+  --accent:#7f9dff; --accent-2:#b78cff; --on-accent:#0a0c10;
+  --green:#42d17e; --orange:#ffb454; --red:#ff6b63;
+  --glow-1:rgba(127,157,255,.13); --glow-2:rgba(183,140,255,.10);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.45);
+  --shadow:0 1px 2px rgba(0,0,0,.45),0 22px 50px -20px rgba(0,0,0,.8);
+}
+html[data-theme="light"]{color-scheme:light}
+body{
+  background:var(--bg);color:var(--ink);font-family:var(--font);
+  font-size:14.5px;line-height:1.55;letter-spacing:-.006em;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;min-height:100vh;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 88% -8%,var(--glow-1),transparent 70%),
+    radial-gradient(720px 480px at 12% -4%,var(--glow-2),transparent 72%);
+}
+::selection{background:var(--glow-1);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+a{color:var(--accent);text-underline-offset:3px}
+img,svg{display:block;max-width:100%}
+button{font:inherit;color:inherit}
+.skip{position:fixed;left:16px;top:-60px;z-index:100;padding:9px 14px;border-radius:9px;background:var(--ink);color:var(--bg);text-decoration:none;font-size:13px;transition:top .2s}
+.skip:focus{top:12px}
+
+/* каркас */
+.shell{position:relative;z-index:1}
+.main{margin-left:var(--side-w);min-height:100vh;display:flex;flex-direction:column}
+.content{flex:1;width:100%;max-width:var(--maxw);margin:0 auto;padding:30px 32px 60px}
+aside{
+  position:fixed;top:0;left:0;bottom:0;width:var(--side-w);z-index:60;
+  display:flex;flex-direction:column;padding:20px 14px 16px;
+  background:var(--bg-soft);border-right:1px solid var(--line);overflow:hidden;
+}
+.side-head{display:flex;align-items:center;gap:10px;padding:0 6px 14px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font-size:16.5px;font-weight:680;letter-spacing:-.035em;line-height:1;flex:1;min-width:0}
+.brand .mark{width:34px;height:34px;border-radius:11px;flex:none;box-shadow:var(--shadow-sm)}
+.brand em{font-style:normal;color:var(--accent);font-weight:600;padding:0 .06em}
+.side-close{display:none;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;font-size:17px;line-height:1}
+.nav{display:flex;flex-direction:column;gap:1px;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 12px}
+.nav::-webkit-scrollbar,.toc::-webkit-scrollbar{width:6px}
+.nav::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:6px}
+.nav-label{font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.15em;color:var(--muted);padding:16px 12px 7px}
+.nav-label:first-child{padding-top:4px}
+.nav-link{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;border:1px solid transparent;color:var(--ink-2);text-decoration:none;font-size:13.5px;font-weight:500;line-height:1.35;transition:background .15s,color .15s,border-color .15s}
+.nav-link svg{width:17px;height:17px;flex:none;opacity:.7}
+.nav-link:hover{background:var(--surface-2);color:var(--ink)}
+.nav-link.on{background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:var(--shadow-sm);font-weight:600}
+.nav-link.on svg{color:var(--accent);opacity:1}
+.nav-sub{display:flex;align-items:baseline;gap:9px;padding:6px 12px 6px 13px;border-left:1px solid transparent;border-radius:0 9px 9px 0;color:var(--muted);text-decoration:none;font-size:12.8px;line-height:1.4;transition:background .15s,color .15s,border-color .15s}
+.nav-sub .n{font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;opacity:.65;flex:none;min-width:15px}
+.nav-sub:hover{color:var(--ink);background:var(--surface-2);border-left-color:var(--line-strong)}
+.side-foot{margin-top:auto;padding:12px 2px 0;display:grid;gap:8px}
+.cluster-card{border:1px solid var(--line);border-radius:13px;background:var(--surface);padding:11px 13px;font-size:12.3px;font-weight:600;color:var(--ink-2);box-shadow:var(--shadow-sm);line-height:1.45}
+.cluster-card .row{display:flex;align-items:center;gap:7px}
+.cluster-card small{display:block;margin-top:2px;color:var(--muted);font-weight:400;font-size:11.2px}
+.side-gh{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);text-decoration:none;font-size:12px;font-weight:500}
+.side-gh:hover{color:var(--ink);border-color:var(--line-strong)}
+.overlay{position:fixed;inset:0;z-index:70;background:rgba(7,8,11,.5);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s}
+
+/* топбар */
+.topbar{position:sticky;top:0;z-index:40;height:64px;display:flex;align-items:center;gap:12px;padding:0 32px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.burger{display:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center}
+.burger svg{width:18px;height:18px}
+.crumbs{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);min-width:0}
+.crumbs a{color:var(--muted);text-decoration:none;white-space:nowrap}
+.crumbs a:hover{color:var(--ink)}
+.crumbs span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs .sep{opacity:.45;flex:none}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+.live-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.live-chip b{color:var(--ink-2);font-weight:600}
+.icon-btn{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);display:grid;place-items:center;cursor:pointer;text-decoration:none;transition:color .15s,border-color .15s}
+.icon-btn:hover{color:var(--ink);border-color:var(--line-strong)}
+.icon-btn svg{width:16px;height:16px}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.pulse.on{background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 18%,transparent)}
+.pulse.off{background:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 16%,transparent)}
+.pulse.live{background:var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 30%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--green) 0%,transparent)}}
+
+/* заголовок страницы */
+.page-head{padding:2px 0 0}
+.kicker{display:flex;align-items:center;gap:9px;font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.14em;color:var(--muted)}
+.kicker-line{width:22px;height:1px;background:var(--accent);opacity:.7}
+.page-head h1{font-size:clamp(34px,4vw,46px);line-height:1.03;letter-spacing:-.045em;font-weight:680;margin:10px 0 10px}
+.lede{max-width:72ch;color:var(--muted);font-size:15px}
+.lede b{color:var(--ink-2);font-weight:600}
+.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:24px 0 6px}
+.stat{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:13px 15px 14px;box-shadow:var(--shadow-sm)}
+.stat .label{display:block;font-size:9.8px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.stat b{display:block;margin-top:4px;font-size:25px;line-height:1.05;letter-spacing:-.035em;font-weight:650;font-variant-numeric:tabular-nums}
+.stat small{display:block;margin-top:3px;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* секции и карточки */
+section{margin-top:34px}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:12px}
+.section-head .k2{font-size:9.8px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.section-head h2{font-size:20px;line-height:1.2;letter-spacing:-.025em;font-weight:650;margin-top:3px}
+.section-head .hint{font-size:12px;color:var(--muted);padding-bottom:2px}
+.hint a{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.card-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+.card-head h3{font-size:13.5px;font-weight:650;letter-spacing:-.01em}
+.card-head .sub{font-size:11.5px;color:var(--muted);margin-left:auto}
+.card-head a.sub{text-decoration:none}
+.card-head a.sub:hover{color:var(--ink)}
+.proto .prow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:11.3px}
+.proto .prow:last-child{border-bottom:none;padding-bottom:0}
+.proto .prow:first-child{padding-top:0}
+.proto code{font-family:var(--mono);font-size:10.6px;color:var(--ink-2);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proto span{color:var(--muted);font-size:11px;white-space:nowrap}
+.card-body{padding:16px}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono);font-size:11.5px}
+.note{font-size:11.5px;color:var(--muted);line-height:1.5}
+.grid{display:grid;gap:12px}
+.grid > *{min-width:0}
+.map-grid{grid-template-columns:minmax(0,1.55fr) minmax(300px,.8fr);align-items:start}
+.stack{display:grid;gap:12px;align-content:start}
+.ctrl-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+
+/* узлы */
+.node-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:9px}
+.node-card{border:1px solid var(--line);border-radius:13px;background:var(--surface);padding:12px 13px 11px;cursor:pointer;box-shadow:var(--shadow-sm);transition:border-color .15s,transform .15s,box-shadow .15s}
+.node-card:hover{transform:translateY(-1px);border-color:var(--line-strong);box-shadow:var(--shadow)}
+.node-card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow-sm)}
+.node-card h3{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;letter-spacing:-.01em}
+.node-card.sel h3{color:var(--ink)}
+.node-card .nrow{display:flex;justify-content:space-between;gap:8px;margin-top:3px;font-size:11.5px;color:var(--muted)}
+.node-card .nrow b{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
+.node-card .dot{width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
+.node-card .dot.on{background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 16%,transparent)}
+
+/* карта */
+.map-card{padding:14px;display:flex;flex-direction:column;min-width:0}
+.map-wrap{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--bg-soft);padding:8px;display:grid;place-items:center;min-width:0;overflow:hidden}
+#map{width:100%;max-width:100%;height:auto;aspect-ratio:1;display:block;touch-action:none}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:9px}
+.legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.map-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:11.8px;color:var(--muted)}
+.map-info{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select,input[type=number],textarea{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;font-size:12px;padding:6px 8px;transition:border-color .15s}
+select:hover,input[type=number]:hover,textarea:hover{border-color:var(--line-strong)}
+textarea{width:100%;height:150px;font-family:var(--mono);font-size:11.5px;line-height:1.5;resize:vertical}
+input[type=number]{width:74px;font-variant-numeric:tabular-nums}
+.goal-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.status-line{margin-top:8px;font-size:11.8px;color:var(--muted);text-align:center}
+.btn{height:32px;padding:0 13px;border:1px solid transparent;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:12.3px;font-weight:550;cursor:pointer;transition:filter .15s,background .15s,border-color .15s;white-space:nowrap}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--surface);color:var(--ink-2);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--line-strong);color:var(--ink);filter:none}
+.btn.danger{background:var(--red);color:#fff}
+
+/* таблица + поза */
+.table-scroll{overflow-x:auto;margin:-4px -4px 0}
+table.act{border-collapse:collapse;width:100%;font-size:11.8px;white-space:nowrap}
+table.act th{font-size:9.6px;font-weight:650;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;padding:6px 7px;border-bottom:1px solid var(--line)}
+table.act td{padding:7px;border-bottom:1px solid var(--line);color:var(--ink-2);font-variant-numeric:tabular-nums}
+table.act tr:last-child td{border-bottom:none}
+.tdnode{display:inline-flex;align-items:center;gap:7px}
+.pose{margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}
+.pose .label{font-size:9.8px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.pose p{margin-top:4px;font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+
+/* телеуправление */
+.tele-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.joy-wrap{text-align:center}
 #joy{width:180px;height:180px;display:block;margin:0 auto;touch-action:none}
-textarea{width:100%;height:160px;background:#010409;color:#c9d1d9;border:1px solid var(--line);border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:12px}
-button{background:#1f6feb;color:#fff;border:none;border-radius:6px;padding:8px 16px;font-size:13px;cursor:pointer}
-button.ghost{background:var(--panel);border:1px solid var(--line);color:var(--text)}
-button:hover{filter:brightness(1.15)}
-#log{height:120px;overflow-y:auto;background:#010409;border:1px solid var(--line);border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:11px;color:var(--dim)}
-footer{margin:40px 0 24px;color:var(--dim);font-size:12px;text-align:center}
-#map{width:100%;max-width:520px;aspect-ratio:1;display:block;margin:0 auto;touch-action:none}
-table.act{border-collapse:collapse;width:100%;font-size:13px}
-table.act th,table.act td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left}
-table.act th{color:var(--dim);font-weight:500;font-size:12px}
-.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-.pulse.on{background:var(--green);box-shadow:0 0 6px var(--green)}
-.pulse.off{background:var(--red)}
-/* --- органы управления --- */
-.ctrl{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+.joy-wrap p{font-size:11px;color:var(--muted);margin-top:5px}
 .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-auto-rows:52px;gap:6px;justify-content:center}
-.dpad button{font-size:20px;padding:0;border-radius:8px}
-.dpad .stop{background:var(--red);font-size:13px;font-weight:700}
-.dpad .stop:hover{filter:brightness(1.25)}
+.dpad button{border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);font-size:19px;line-height:1;cursor:pointer;transition:background .12s,color .12s,border-color .12s;touch-action:none}
+.dpad button:hover{background:var(--surface);border-color:var(--line-strong);color:var(--ink)}
+.dpad .stop{background:var(--red);border-color:transparent;color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.02em}
+.dpad .stop:hover{background:var(--red);filter:brightness(1.12);color:#fff}
 .dpad .blank{visibility:hidden}
-.tele-live{display:flex;justify-content:space-between;margin-top:10px;font-family:ui-monospace,monospace;font-size:12px;color:var(--dim)}
 .speed{margin-top:12px}
-.speed input[type=range]{width:100%;accent-color:var(--accent)}
-.airow{display:flex;align-items:center;gap:12px;margin-top:8px}
-.switch{position:relative;width:52px;height:28px;flex:none}
+.speed label{font-size:11.8px;color:var(--muted)}
+.speed b{color:var(--ink-2);font-weight:650}
+input[type=range]{width:100%;accent-color:var(--accent);margin-top:4px}
+.tele-live{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.tele-live b{color:var(--accent);font-weight:600}
+kbd{background:var(--surface-2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:10.5px;font-family:var(--mono);color:var(--ink-2)}
+
+/* нейросеть */
+.airow{display:flex;align-items:center;gap:11px}
+.switch{position:relative;width:50px;height:27px;flex:none}
 .switch input{opacity:0;width:0;height:0}
-.switch span{position:absolute;inset:0;background:#30363d;border-radius:28px;transition:.2s;cursor:pointer}
-.switch span:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#8b949e;border-radius:50%;transition:.2s}
-.switch input:checked + span{background:#1f6feb}
-.switch input:checked + span:before{transform:translateX(24px);background:#fff}
-.ai-state{font-size:13px}
-.navgo{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px;flex-wrap:wrap}
-.navgo input[type=number]{background:#010409;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px}
-kbd{background:#010409;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11px;font-family:ui-monospace,monospace}
+.switch span{position:absolute;inset:0;background:var(--surface-2);border:1px solid var(--line);border-radius:27px;transition:.2s;cursor:pointer}
+.switch span:before{content:"";position:absolute;width:21px;height:21px;left:2px;top:2px;background:var(--muted);border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--accent);border-color:transparent}
+.switch input:checked+span:before{transform:translateX(23px);background:var(--on-accent)}
+.ai-state{font-size:12.5px;color:var(--ink-2)}
+.ai-state.on{color:var(--green);font-weight:600}
+.cfg-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+
+/* журнал */
+.log{height:180px;overflow-y:auto;background:var(--bg-soft);border:1px solid var(--line);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:11.3px;line-height:1.65;color:var(--ink-2)}
+.log div{white-space:pre-wrap;overflow-wrap:anywhere}
+.log div:nth-child(odd){background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
+footer{margin-top:34px;padding-top:15px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--ink)}
+
+@media (max-width:1180px){:root{--side-w:224px}.content{padding:26px 24px 54px}}
+@media (max-width:1000px){
+  aside{width:280px;transform:translateX(-100%);transition:transform .22s ease;z-index:80}
+  body.nav-open aside{transform:none}
+  body.nav-open .overlay{opacity:1;pointer-events:auto}
+  .side-close{display:block}
+  .main{margin-left:0}
+  .burger{display:grid}
+  .topbar{padding:0 18px}
+  .content{padding:22px 18px 50px}
+  .map-grid,.ctrl-grid{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:620px){
+  .content{padding:18px 13px 44px}
+  .crumbs .hide-sm{display:none}
+  .page-head h1{font-size:36px}
+  .lede{font-size:14px}
+  .section-head{flex-direction:column;align-items:flex-start;gap:2px}
+  .section-head .hint{font-size:11.5px}
+  .tele-grid{grid-template-columns:1fr}
+  .dpad{justify-content:start}
+  .stat b{font-size:22px}
+  .live-chip{padding:0 9px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+  html{scroll-behavior:auto}
+}
 </style>
 </head>
 <body>
-<header><div class="wrap">
-  <a class="logo" href="/">vacuum<span>-</span>rover</a>
-  <nav style="float:right">
-    <a href="/">← На сайт</a>
-    <a href="/stages/">Этапы</a>
-    <a href="/kb/protocol.html">Протокол</a>
+<a class="skip" href="#main">Перейти к содержимому</a>
+<aside id="sidebar">
+  <div class="side-head">
+    <a class="brand" href="/">
+      <svg class="mark" viewBox="0 0 40 40" role="img" aria-label="vacuum-rover">
+        <defs><linearGradient id="vrlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5cff"/><stop offset="1" stop-color="#7b4dff"/></linearGradient></defs>
+        <rect width="40" height="40" rx="12" fill="url(#vrlg)"/>
+        <g fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1"><circle cx="20" cy="20" r="12.5"/><circle cx="20" cy="20" r="7"/></g>
+        <path d="M20 20 30.8 10.2" stroke="#fff" stroke-opacity=".9" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="20" cy="20" r="3.1" fill="#fff"/><circle cx="30.8" cy="10.2" r="1.7" fill="#fff"/>
+      </svg>
+      <span>vacuum<em>·</em>rover</span>
+    </a>
+    <button class="side-close" aria-label="Закрыть меню">×</button>
+  </div>
+  <nav class="nav" aria-label="Основная навигация">
+    <div class="nav-label">Разделы</div>
+    <a class="nav-link" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Проект</span></a>
+    <a class="nav-link" href="/dashboard/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 4 14 2.5-7H21"/></svg><span>Дашборд</span></a>
+    <a class="nav-link" href="/nodes/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span>Узлы</span></a>
+    <a class="nav-link" href="/stages/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h13l-2.5 4L18 13H5"/></svg><span>Этапы</span></a>
+    <a class="nav-link" href="/kb/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M4 5.5v16"/><path d="M8 7h8"/></svg><span>База знаний</span></a>
+    <a class="nav-link on" href="/console/" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4M15.5 10.5h.01M18 12.5h.01"/><path d="M7 6h10a5 5 0 0 1 4.9 4l.5 3.5A3.5 3.5 0 0 1 19 17.5c-1.2 0-1.9-.6-2.7-1.5H7.7C6.9 16.9 6.2 17.5 5 17.5A3.5 3.5 0 0 1 1.6 13.5L2.1 10A5 5 0 0 1 7 6Z"/></svg><span>Пульт</span></a>
+    <div class="nav-label">На пульте</div>
+    <a class="nav-sub" href="#nodes"><span class="n">01</span><span>Узлы</span></a>
+    <a class="nav-sub" href="#map-sec"><span class="n">02</span><span>Карта и поза</span></a>
+    <a class="nav-sub" href="#control"><span class="n">03</span><span>Управление</span></a>
+    <a class="nav-sub" href="#ai-sec"><span class="n">04</span><span>Нейросеть</span></a>
+    <a class="nav-sub" href="#log-sec"><span class="n">05</span><span>Журнал</span></a>
   </nav>
-</div></header>
-
-<div class="wrap">
-  <h2>Узлы</h2>
-  <div id="cards" class="cards"><p class="muted">Нет данных — запустите агент узла (см. Протокол)</p></div>
-
-  <h2>Карта лидара <span id="mapNode" class="muted"></span></h2>
-  <div class="row">
-    <div class="panel">
-      <canvas id="map" width="520" height="520"></canvas>
-      <p class="muted" style="text-align:center;margin-top:8px" id="mapInfo">сканов нет — запустите лидар(ы) узла (telemetry/lidar, telemetry/lidar2)</p>
-      <div style="margin-top:10px;text-align:center">
-        <label class="muted" for="mapRange">Масштаб карты (видимое расстояние):</label>
-        <select id="mapRange" style="margin-left:6px">
-          <option value="2000">2 м</option>
-          <option value="4000">4 м</option>
-          <option value="6000">6 м</option>
-          <option value="8000" selected>8 м</option>
-          <option value="10000">10 м</option>
-        </select>
-      </div>
-      <div class="navgo">
-        <label class="muted" style="font-size:12px"><input type="checkbox" id="clickGoal" style="accent-color:var(--accent)"> клик по карте = цель</label>
-        <input type="number" id="goalX" placeholder="X, м" step="0.1" value="2.0" style="width:74px">
-        <input type="number" id="goalY" placeholder="Y, м" step="0.1" value="0.0" style="width:74px">
-        <button id="goBtn">Поехать</button>
-        <button class="ghost" id="cancelBtn">Отмена</button>
-      </div>
-      <p class="muted" id="navState" style="text-align:center;margin-top:6px;font-size:12px">целей нет</p>
+  <div class="side-foot">
+    <div class="cluster-card">
+      <div class="row"><span class="pulse live" id="sidePulse"></span><b id="sideLive">MQTT · подключение</b></div>
+      <small>rover/&lt;узел&gt;/… · WebSocket</small>
     </div>
-    <div class="panel" style="flex:0 0 300px">
-      <h4 style="margin-bottom:10px">Активность датчиков</h4>
-      <table class="act"><thead><tr>
-        <th>Узел</th><th>system</th><th>лидар</th><th>точек</th><th>скан, с</th>
-      </tr></thead><tbody id="actBody"><tr><td colspan="5" class="muted">нет данных</td></tr></tbody></table>
-      <p class="muted" style="margin-top:10px">частота сообщений за 30 с · «скан» — возраст последнего скана</p>
-      <h4 style="margin:14px 0 8px">Состояние ровера</h4>
-      <div id="poseInfo" class="muted">поза: — (ждём /odom)</div>
-    </div>
+    <a class="side-gh" href="/">← Вернуться на сайт</a>
   </div>
-
-  <h2>Пульт управления</h2>
-  <div class="row">
-    <div class="panel" style="flex:2;min-width:420px">
-      <h4 style="margin-bottom:10px">Телеуправление <span class="muted" id="teleNode"></span></h4>
-      <div class="ctrl">
-        <div>
-          <canvas id="joy" width="180" height="180"></canvas>
-          <p class="muted" style="text-align:center;margin-top:6px;font-size:12px">или тяни мышью/пальцем</p>
-        </div>
-        <div>
-          <div class="dpad">
-            <button class="blank" tabindex="-1"></button>
-            <button id="bF" title="вперёд">▲</button>
-            <button class="blank" tabindex="-1"></button>
-            <button id="bL" title="влево">◀</button>
-            <button class="stop" id="bS" title="аварийный стоп (Space)">■ СТОП</button>
-            <button id="bR" title="вправо">▶</button>
-            <button class="blank" tabindex="-1"></button>
-            <button id="bB" title="назад">▼</button>
-            <button class="blank" tabindex="-1"></button>
-          </div>
-          <div class="speed">
-            <label class="muted" for="spd">Скорость: <b id="spdVal" style="color:var(--text)">50%</b></label>
-            <input type="range" id="spd" min="10" max="100" value="50">
-          </div>
-          <div class="tele-live">
-            <span>v = <b id="vxVal" style="color:var(--accent)">0.00</b></span>
-            <span>w = <b id="wzVal" style="color:var(--accent)">0.00</b></span>
-            <span>клавиши: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> · стоп <kbd>Space</kbd></span>
-          </div>
-          <p class="muted" style="margin-top:8px;font-size:12px">публикуется в rover/&lt;узел&gt;/cmd/teleop каждые 200 мс, пока есть ввод; кнопки — удерживать</p>
-        </div>
-      </div>
+</aside>
+<div class="overlay" aria-hidden="true"></div>
+<div class="main">
+  <header class="topbar">
+    <button class="burger" aria-label="Открыть меню"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <nav class="crumbs" aria-label="Хлебные крошки"><a href="/">Проект</a><span class="sep">/</span><a href="/dashboard/" class="hide-sm">Дашборд</a><span class="sep hide-sm">/</span><span>Пульт</span></nav>
+    <div class="top-actions">
+      <span class="live-chip"><span class="pulse live"></span><b id="liveText">live</b></span>
+      <a class="icon-btn" href="https://github.com/al2nos/vacuum-rover" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.9-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg></a>
+      <button class="icon-btn" id="themeBtn" aria-label="Сменить тему"></button>
     </div>
-    <div class="panel" style="flex:1;min-width:300px">
-      <h4 style="margin-bottom:10px">Нейронка (rover-policy)</h4>
-      <div class="airow">
-        <label class="switch"><input type="checkbox" id="aiToggle"><span></span></label>
-        <span class="ai-state" id="aiState">выключена (fail-safe)</span>
-      </div>
-      <div class="tele-live" style="margin-top:10px">
-        <span>v = <b id="aiV" style="color:var(--green)">—</b></span>
-        <span>w = <b id="aiW" style="color:var(--green)">—</b></span>
-        <span>зазор = <b id="aiClear" style="color:var(--orange)">—</b></span>
-      </div>
-      <p class="muted" id="aiInfo" style="margin-top:6px;font-size:12px">решений нет — включи тумблер (нужен свежий /scan)</p>
-      <p class="muted" style="margin-top:6px;font-size:12px">тумблер шлёт config/set {"ai_enabled": true|false} · решения — в telemetry/ai</p>
-      <h4 style="margin:16px 0 10px">Конфигурация узла</h4>
-      <textarea id="cfg" spellcheck="false">{}</textarea>
-      <div style="margin-top:10px;display:flex;gap:8px">
-        <button class="ghost" onclick="loadCfg()">Загрузить</button>
-        <button onclick="saveCfg()">Сохранить (retained)</button>
-      </div>
-      <p class="muted" style="margin-top:8px">Применение конфига — на стороне узла (подписка rover/&lt;узел&gt;/config/set)</p>
+  </header>
+  <main class="content" id="main">
+    <div class="page-head">
+      <div class="kicker"><span class="kicker-line"></span>телеметрия и управление</div>
+      <h1>Пульт</h1>
+      <p class="lede">Живые узлы, карта лидара и ручное управление. Команды идут через MQTT,
+      карта и поза — из SLAM/Nav2. <b>Выберите узел</b>, чтобы подключить к нему пульт.</p>
     </div>
-  </div>
+    <div class="stat-grid">
+      <div class="stat"><span class="label">Узлы онлайн</span><b id="statOnline">—</b><small id="statTotal">ждём телеметрию</small></div>
+      <div class="stat"><span class="label">Сканы лидара</span><b id="statRate">—</b><small>сообщений в секунду</small></div>
+      <div class="stat"><span class="label">Нейросеть</span><b id="statAI">—</b><small id="statAINote">политика выключена</small></div>
+      <div class="stat"><span class="label">SLAM-карта</span><b id="statMap">—</b><small id="statMapNote">ждём /map</small></div>
+    </div>
 
-  <h2>Журнал</h2>
-  <div id="log"></div>
-  <footer>rover-console · MQTT → SQLite → WebSocket · см. docs/protocol.md</footer>
+    <section id="nodes">
+      <div class="section-head">
+        <div><div class="k2">флот</div><h2>Узлы</h2></div>
+        <div class="hint">клик — выбрать узел для карты, команд и журнала</div>
+      </div>
+      <div id="cards" class="node-strip"><p class="note">Нет данных — запустите агент узла (см. «Протокол обмена»).</p></div>
+    </section>
+
+    <section id="map-sec">
+      <div class="section-head">
+        <div><div class="k2">сенсоры</div><h2>Карта лидара <span class="muted" id="mapNode" style="font-weight:400;font-size:13px"></span></h2></div>
+        <div class="hint">сканы и SLAM-карта в реальном времени</div>
+      </div>
+      <div class="grid map-grid">
+        <div class="card map-card">
+          <div class="map-wrap"><canvas id="map" width="520" height="520" aria-label="Карта лидара"></canvas></div>
+          <div class="legend"><span><i style="background:var(--accent)"></i>лидар</span><span><i style="background:var(--orange)"></i>лидар 2</span><span><i style="background:var(--red)"></i>SLAM</span><span><i style="background:var(--green)"></i>ровер</span></div>
+          <div class="map-bar">
+            <span class="map-info" id="mapInfo">сканов нет — запустите лидар(ы) узла (telemetry/lidar, telemetry/lidar2)</span>
+            <label for="mapRange">Масштаб
+              <select id="mapRange">
+                <option value="2000">2 м</option>
+                <option value="4000">4 м</option>
+                <option value="6000">6 м</option>
+                <option value="8000" selected>8 м</option>
+                <option value="10000">10 м</option>
+              </select>
+            </label>
+          </div>
+          <div class="goal-row">
+            <label class="note"><input type="checkbox" id="clickGoal"> клик по карте = цель</label>
+            <input type="number" id="goalX" placeholder="X, м" step="0.1" value="2.0" aria-label="Цель X, метры">
+            <input type="number" id="goalY" placeholder="Y, м" step="0.1" value="0.0" aria-label="Цель Y, метры">
+            <button class="btn" id="goBtn">Поехать</button>
+            <button class="btn ghost" id="cancelBtn">Отмена</button>
+          </div>
+          <p class="status-line" id="navState">целей нет</p>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Активность датчиков</h3><span class="sub">30 с</span></div>
+            <div class="card-body">
+              <div class="table-scroll">
+                <table class="act"><thead><tr>
+                  <th>Узел</th><th>system</th><th>лидар</th><th>точек</th><th>скан, с</th>
+                </tr></thead><tbody id="actBody"><tr><td colspan="5" class="muted">нет данных</td></tr></tbody></table>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Поза и навигация</h3><span class="sub">/odom · /map</span></div>
+            <div class="card-body">
+              <div class="pose" style="margin-top:0;padding-top:0;border-top:0">
+                <span class="label">Поза ровера</span>
+                <p id="poseInfo">— (ждём /odom)</p>
+              </div>
+              <div class="pose">
+                <span class="label">Nav2</span>
+                <p id="navInfo">целей нет</p>
+              </div>
+              <p class="note" style="margin-top:10px">поза приходит из <span class="mono">telemetry/pose</span>,
+                карта — из <span class="mono">slam/map</span>; цель отправляется в <span class="mono">cmd/goal</span>.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Протокол</h3><a class="sub" href="/kb/protocol.html">полное описание →</a></div>
+            <div class="card-body proto">
+              <div class="prow"><code>rover/&lt;узел&gt;/telemetry/…</code><span>CPU, RAM, лидар</span></div>
+              <div class="prow"><code>rover/&lt;узел&gt;/cmd/teleop</code><span>v, ω</span></div>
+              <div class="prow"><code>rover/&lt;узел&gt;/cmd/goal</code><span>цель Nav2</span></div>
+              <div class="prow"><code>rover/&lt;узел&gt;/config/set</code><span>ai_enabled</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="control">
+      <div class="section-head">
+        <div><div class="k2">ручное управление</div><h2>Управление</h2></div>
+        <div class="hint">dead-man: команды уходят только пока есть ввод</div>
+      </div>
+      <div class="grid ctrl-grid">
+        <div class="card">
+          <div class="card-head"><h3>Телеуправление</h3><span class="sub" id="teleNode"></span></div>
+          <div class="card-body">
+            <div class="tele-grid">
+              <div class="joy-wrap">
+                <canvas id="joy" width="180" height="180" aria-label="Джойстик"></canvas>
+                <p>или тяни мышью / пальцем</p>
+              </div>
+              <div>
+                <div class="dpad">
+                  <button class="blank" tabindex="-1"></button>
+                  <button id="bF" title="вперёд">▲</button>
+                  <button class="blank" tabindex="-1"></button>
+                  <button id="bL" title="влево">◀</button>
+                  <button class="stop" id="bS" title="аварийный стоп (Space)">■ СТОП</button>
+                  <button id="bR" title="вправо">▶</button>
+                  <button class="blank" tabindex="-1"></button>
+                  <button id="bB" title="назад">▼</button>
+                  <button class="blank" tabindex="-1"></button>
+                </div>
+                <div class="speed">
+                  <label for="spd">Скорость: <b id="spdVal">50%</b></label>
+                  <input type="range" id="spd" min="10" max="100" value="50">
+                </div>
+                <div class="tele-live">
+                  <span>v = <b id="vxVal">0.00</b></span>
+                  <span>w = <b id="wzVal">0.00</b></span>
+                  <span>клавиши: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> · стоп <kbd>Space</kbd></span>
+                </div>
+                <p class="note" style="margin-top:8px">публикуется в rover/&lt;узел&gt;/cmd/teleop каждые 200 мс, пока есть ввод; кнопки — удерживать</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card" id="ai-sec">
+          <div class="card-head"><h3>Нейросеть (rover-policy)</h3><span class="sub">telemetry/ai</span></div>
+          <div class="card-body">
+            <div class="airow">
+              <label class="switch"><input type="checkbox" id="aiToggle"><span></span></label>
+              <span class="ai-state" id="aiState">выключена (fail-safe)</span>
+            </div>
+            <div class="tele-live" style="margin-top:10px">
+              <span>v = <b id="aiV" style="color:var(--green)">—</b></span>
+              <span>w = <b id="aiW" style="color:var(--green)">—</b></span>
+              <span>зазор = <b id="aiClear" style="color:var(--orange)">—</b></span>
+            </div>
+            <p class="note" id="aiInfo" style="margin-top:6px">решений нет — включи тумблер (нужен свежий /scan)</p>
+            <p class="note" style="margin-top:6px">тумблер шлёт config/set {"ai_enabled": true|false} · решения — в telemetry/ai</p>
+            <h3 style="font-size:12px;margin:16px 0 7px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em">Конфигурация узла</h3>
+            <textarea id="cfg" spellcheck="false">{}</textarea>
+            <div class="cfg-actions">
+              <button class="btn ghost" onclick="loadCfg()">Загрузить</button>
+              <button class="btn" onclick="saveCfg()">Сохранить (retained)</button>
+            </div>
+            <p class="note" style="margin-top:8px">применение конфига — на стороне узла (подписка rover/&lt;узел&gt;/config/set)</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="log-sec">
+      <div class="section-head">
+        <div><div class="k2">события</div><h2>Журнал</h2></div>
+        <div class="hint">MQTT → SQLite → WebSocket · ROS-логи и действия пульта</div>
+      </div>
+      <div class="card"><div class="card-body"><div id="log" class="log" aria-live="polite"></div></div></div>
+    </section>
+
+    <footer>
+      <span>rover-console · MQTT → SQLite → WebSocket</span>
+      <span><a href="/kb/protocol.html">Протокол обмена</a> · <a href="/nodes/">Узлы</a> · <a href="/">vacuum-rover</a></span>
+    </footer>
+  </main>
 </div>
 
 <script>
@@ -180,6 +510,52 @@ const $ = s => document.querySelector(s);
 const BASE = location.pathname.endsWith('/') ? location.pathname
                                              : location.pathname + '/';
 let selected = null, ws = null, lastPose = null;
+
+/* --- тема: та же, что на сайте (localStorage vr-theme) --- */
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.9 8.9 0 1 0 20.5 14.2Z"/></svg>';
+function effectiveTheme(){
+  const t = document.documentElement.dataset.theme;
+  if(t === 'dark' || t === 'light') return t;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function paintTheme(){
+  const btn = $('#themeBtn');
+  if(!btn) return;
+  const dark = effectiveTheme() === 'dark';
+  btn.innerHTML = dark ? SUN : MOON;
+  btn.setAttribute('aria-label', dark ? 'Включить светлую тему' : 'Включить тёмную тему');
+  btn.title = dark ? 'Светлая тема' : 'Тёмная тема';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.content = dark ? '#07080b' : '#f5f5f1';
+}
+function cssVar(name, fallback){
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return (v && v.trim()) || fallback;
+}
+paintTheme();
+$('#themeBtn').addEventListener('click', () => {
+  document.documentElement.dataset.theme = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  try{ localStorage.setItem('vr-theme', document.documentElement.dataset.theme); }catch(e){}
+  paintTheme(); drawMap(); drawJoy();
+});
+if(window.matchMedia){
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    if(!document.documentElement.dataset.theme){ paintTheme(); drawMap(); drawJoy(); }
+  };
+  if(mq.addEventListener) mq.addEventListener('change', onChange);
+  else if(mq.addListener) mq.addListener(onChange);
+}
+
+/* --- мобильное меню --- */
+function closeNav(){ document.body.classList.remove('nav-open'); }
+document.querySelector('.burger').addEventListener('click', () => document.body.classList.add('nav-open'));
+document.querySelector('.side-close').addEventListener('click', closeNav);
+document.querySelector('.overlay').addEventListener('click', closeNav);
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeNav(); });
+document.querySelectorAll('aside a').forEach(a => a.addEventListener('click', closeNav));
+
 
 function log(m, ts){
   const el = $('#log');
@@ -203,18 +579,26 @@ async function loadLogs(name){
 async function refreshNodes(){
   const ns = await (await fetch(BASE + 'api/nodes')).json();
   const box = $('#cards');
-  if(!ns.length){ box.innerHTML = '<p class="muted">Нет данных — запустите агент узла</p>'; return; }
+  const online = ns.filter(n => n.online).length;
+  $('#statOnline').textContent = ns.length ? online + '/' + ns.length : '—';
+  $('#statTotal').textContent = ns.length ? 'плат в сети проекта' : 'ждём телеметрию';
+  $('#liveText').textContent = ns.length ? online + '/' + ns.length + ' online' : 'live';
+  $('#sideLive').textContent = ns.length ? 'MQTT · ' + online + '/' + ns.length : 'MQTT · нет узлов';
+  $('#sidePulse').className = 'pulse ' + (online ? 'live' : 'off');
+  const hz = ns.reduce((sum, n) => sum + (Number(n.lidar_hz) || 0), 0);
+  $('#statRate').textContent = hz ? hz.toFixed(1) : '0';
+  if(!ns.length){ box.innerHTML = '<p class="note">Нет данных — запустите агент узла</p>'; return; }
   box.innerHTML = '';
   for(const n of ns){
     const d = document.createElement('div');
-    d.className = 'card' + (n.name === selected ? ' sel' : '');
+    d.className = 'node-card' + (n.name === selected ? ' sel' : '');
     d.onclick = () => selectNode(n.name);
-    const fmt = (v, u) => (v === undefined ? '—' : (typeof v === 'number' ? v.toFixed(1) : v) + (u||''));
+    const fmt = (v, u) => (v === undefined || v === null ? '—' : (typeof v === 'number' ? v.toFixed(1) : v) + (u||''));
     d.innerHTML = `<h3><span class="dot ${n.online?'on':''}"></span>${n.name}</h3>
-      <div class="mrow"><span class="muted">CPU</span><b>${fmt(n.cpu,' %')}</b></div>
-      <div class="mrow"><span class="muted">RAM</span><b>${fmt(n.mem,' %')}</b></div>
-      <div class="mrow"><span class="muted">Темп.</span><b>${fmt(n.temp,' °C')}</b></div>
-      <div class="mrow"><span class="muted">Uptime</span><b>${fmt(n.uptime,' ч')}</b></div>`;
+      <div class="nrow"><span>CPU</span><b>${fmt(n.cpu,' %')}</b></div>
+      <div class="nrow"><span>RAM</span><b>${fmt(n.mem,' %')}</b></div>
+      <div class="nrow"><span>Темп.</span><b>${fmt(n.temp,' °C')}</b></div>
+      <div class="nrow"><span>Uptime</span><b>${fmt(n.uptime,' ч')}</b></div>`;
     box.appendChild(d);
   }
 }
@@ -228,6 +612,11 @@ async function selectNode(name){
   slamMap = null; mapStats = '';
   $('#poseInfo').textContent = 'поза: — (ждём /odom)';
   $('#mapInfo').textContent = 'ожидание сканов от ' + name + ' …';
+  $('#statMap').textContent = '—';
+  $('#statMapNote').textContent = 'ждём /map';
+  $('#statAI').textContent = '—';
+  $('#statAI').style.color = '';
+  $('#statAINote').textContent = 'читаем конфиг узла';
   drawMap();
   loadCfg();
   refreshAI();
@@ -281,7 +670,9 @@ connect();
 const map = $('#map'), mctx = map.getContext('2d');
 const MAP_R = 260; let RANGE_MM = 8000;   // видимое окно (мм): ±8 м
 let scansBySrc = {};                   // лидар -> [{r,start,step,t}] след, 8 сканов
-const LIDAR_COLORS = {lidar: '#58a6ff', lidar2: '#d29922'};
+function lidarColor(src){
+  return src === 'lidar2' ? cssVar('--orange', '#d29922') : cssVar('--accent', '#58a6ff');
+}
 function hexA(hex, a){
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a.toFixed(2)})`;
@@ -308,6 +699,10 @@ function pushMap(m){
   const i = slamMap.info || {};
   if(i.width && i.height)
     mapStats = `SLAM ${i.width}×${i.height} · ${(100*(i.resolution||0)).toFixed(0)} см/кл · ${slamMap.occupied.length} занятых`;
+  if(i.width && i.height){
+    $('#statMap').textContent = i.width + '×' + i.height;
+    $('#statMapNote').textContent = slamMap.occupied.length + ' занятых ячеек';
+  }
   drawMap();
 }
 function drawGrid(){
@@ -320,7 +715,7 @@ function drawGrid(){
   if(!w || !h || (!occupied.length && !data.length)) return;
   const ppm = MAP_R / (RANGE_MM / 1000);        // px на метр
   const s = Math.max(res * ppm, 1);             // размер ячейки в px
-  mctx.fillStyle = '#f85149';
+  mctx.fillStyle = cssVar('--red', '#f85149');
   const drawCell = i => {
     const cx = i % w, cy = Math.floor(i / w);
     const wx = (origin.x || 0) + (cx + 0.5) * res;   // центр ячейки, м
@@ -338,10 +733,10 @@ function drawMap(){
   if(slamMap && slamMap.data && slamMap.data.length) drawGrid();
   const k = MAP_R / RANGE_MM;         // мм -> px
   // сетка: кольца каждый метр + оси
-  mctx.strokeStyle = '#21262d'; mctx.lineWidth = 1;
+  mctx.strokeStyle = cssVar('--line', '#21262d'); mctx.lineWidth = 1;
   for(let d = 1000; d <= RANGE_MM; d += 1000){
     mctx.beginPath(); mctx.arc(MAP_R, MAP_R, d*k, 0, 7); mctx.stroke();
-    mctx.fillStyle = '#484f58'; mctx.font = '10px sans-serif';
+    mctx.fillStyle = cssVar('--muted', '#484f58'); mctx.font = '10px sans-serif';
     mctx.fillText((d/1000)+'м', MAP_R + d*k + 3, MAP_R - 3);
   }
   mctx.beginPath();
@@ -350,7 +745,7 @@ function drawMap(){
   mctx.stroke();
   // след старых сканов — по каждому лидару своим цветом
   for(const [src, arr] of Object.entries(scansBySrc)){
-    const color = LIDAR_COLORS[src] || '#a371f7';
+    const color = lidarColor(src);
     arr.forEach((s, i) => {
       const a = (i + 1) / arr.length;
       mctx.fillStyle = i === arr.length - 1 ? color : hexA(color, a * 0.25);
@@ -365,7 +760,7 @@ function drawMap(){
     });
   }
   // ровер — треугольник, нос вверх
-  mctx.fillStyle = '#3fb950';
+  mctx.fillStyle = cssVar('--green', '#3fb950');
   mctx.beginPath();
   mctx.moveTo(MAP_R, MAP_R - 10); mctx.lineTo(MAP_R - 7, MAP_R + 8); mctx.lineTo(MAP_R + 7, MAP_R + 8);
   mctx.closePath(); mctx.fill();
@@ -384,9 +779,9 @@ async function refreshActivity(){
   tb.innerHTML = '';
   for(const n of ns){
     const tr = document.createElement('tr');
-    const age = n.scan_age === null ? '—' : n.scan_age;
+    const age = (n.scan_age === null || n.scan_age === undefined) ? '—' : n.scan_age;
     const l2 = n.lidars && n.lidars.lidar2 ? ` / ${n.lidars.lidar2.hz}` : '';
-    tr.innerHTML = `<td><span class="pulse ${n.online?'on':'off'}"></span>${n.name}</td>
+    tr.innerHTML = `<td><span class="tdnode"><span class="pulse ${n.online?'on':'off'}"></span>${n.name}</span></td>
       <td>${n.sys_hz ?? 0} msg/s</td>
       <td>${n.lidar_hz ?? 0}${l2} scan/s</td>
       <td>${n.scan_points || '—'}</td>
@@ -401,9 +796,9 @@ const joy = $('#joy'), ctx = joy.getContext('2d');
 let vx = 0, wz = 0, dragging = false, knob = {x:90, y:90};
 function drawJoy(){
   ctx.clearRect(0,0,180,180);
-  ctx.strokeStyle = '#30363d'; ctx.lineWidth = 2;
+  ctx.strokeStyle = cssVar('--line-strong', '#30363d'); ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(90,90,80,0,7); ctx.stroke();
-  ctx.fillStyle = '#58a6ff';
+  ctx.fillStyle = cssVar('--accent', '#58a6ff');
   ctx.beginPath(); ctx.arc(knob.x,knob.y,22,0,7); ctx.fill();
 }
 drawJoy();
@@ -483,13 +878,20 @@ setInterval(() => {
 }, 200);
 
 /* --- нейронка: тумблер ai_enabled --- */
+function renderAI(on){
+  $('#aiState').textContent = on ? 'включена — едет сама' : 'выключена (fail-safe)';
+  $('#aiState').classList.toggle('on', on);
+  $('#statAI').textContent = on ? 'вкл' : 'выкл';
+  $('#statAI').style.color = on ? 'var(--green)' : '';
+  $('#statAINote').textContent = on ? 'политика активна' : 'политика выключена';
+}
 async function refreshAI(){
   if(!selected) return;
   try{
     const r = await (await fetch(BASE + 'api/config/' + selected)).json();
     const ai = !!(r.config && r.config.ai_enabled);
     $('#aiToggle').checked = ai;
-    $('#aiState').textContent = ai ? 'включена — едет сама' : 'выключена (fail-safe)';
+    renderAI(ai);
     if(r.config) $('#cfg').value = JSON.stringify(r.config, null, 2);
   }catch(e){ /* нет конфига — норм для нового узла */ }
 }
@@ -500,7 +902,7 @@ $('#aiToggle').addEventListener('change', async function(){
     await fetch(BASE + 'api/config/' + selected, {method:'POST',
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ai_enabled: on})});
-    $('#aiState').textContent = on ? 'включена — едет сама' : 'выключена (fail-safe)';
+    renderAI(on);
     log(`ai_enabled=${on} → ${selected}`);
   }catch(e){
     this.checked = !on;
@@ -555,7 +957,10 @@ const NAV_TEXT = {
 };
 function navState(m){
   const g = m.goal ? ` x=${Number(m.goal.x).toFixed(2)} y=${Number(m.goal.y).toFixed(2)}` : '';
-  $('#navState').textContent = (NAV_TEXT[m.state] || m.state) + g;
+  const text = (NAV_TEXT[m.state] || m.state) + g;
+  $('#navState').textContent = text;
+  const ni = $('#navInfo');
+  if(ni) ni.textContent = text;
 }
 
 /* --- живой статус нейронки (telemetry/ai → метрики v, w, ...) --- */

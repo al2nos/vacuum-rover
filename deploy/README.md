@@ -52,6 +52,22 @@ rsync -a dist/ root@3dlb.ru:/var/www/rover/
 Агент без доступа к VDS после правки `docs/` ставит в `STATE.md`
 пометку `site-sync: pending`.
 
+## Пульт (`deploy/console/`)
+
+`static/index.html` — одна страница без сборки и внешних зависимостей.
+Она использует ту же дизайн-систему, что и сайт: те же CSS-токены,
+сайдбар, шрифты, карточки и тема (`localStorage vr-theme`). Правки в
+этом файле не требуют пересборки сайта — файл кладётся на VDS целиком:
+
+```sh
+scp deploy/console/static/index.html \
+    root@3dlb.ru:/opt/rover-console/static/index.html
+```
+
+FastAPI отдаёт его через `FileResponse`, перезапуск `rover-console`
+не нужен. `app.py` — API и WebSocket, `fake_publisher.py` — мок MQTT
+для локальной разработки.
+
 ## Узел ровера (Тинкер): лидар + агент
 
 `deploy/node-agent/` — то, что ставится на борт:
