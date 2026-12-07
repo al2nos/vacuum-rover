@@ -12,194 +12,39 @@
 basic auth. Пример выкладки и сниппет nginx — deploy/README.md.
 Требуется: pandoc.
 
-Генерируются: index.html (лендинг), dashboard/index.html, kb/*.html,
-kb/index.html, stages/index.html, robots.txt.
-
-Вёрстка: фиксированное боковое меню (разделы + оглавление базы знаний),
-контент справа; на узких экранах меню складывается в верхнюю панель.
+Дизайн 2026: светлая/тёмная тема (системная + переключатель), сайдбар
+с оглавлением, hero с радаром, bento-сетки, статьи с TOC и прогрессом
+чтения. Вся тема — deploy/site_css1.py, site_css2.py, site_ui.py.
 """
 import html
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 
+from site_css1 import CSS1
+from site_css2 import CSS2
+from site_ui import BODY_JS, FAVICON, HEAD_JS, ICONS, LOGO
+
 BASE = pathlib.Path(__file__).resolve().parent
 SITE_JSON = BASE / "site.json"
 PANDOC = os.environ.get("PANDOC") or shutil.which("pandoc") or "pandoc"
+CSS = CSS1 + CSS2
 
-CSS = """
-  :root{
-    --bg:#0d1117; --bg2:#0a0e14; --panel:#161b22; --line:#21262d; --text:#e6edf3;
-    --dim:#8b949e; --accent:#58a6ff; --green:#3fb950; --orange:#d29922; --red:#f85149;
-    --side-w:264px;
-  }
-  *{margin:0;padding:0;box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.65}
-
-  /* ===== боковое меню ===== */
-  aside{position:fixed;top:0;left:0;bottom:0;width:var(--side-w);background:var(--bg2);
-    border-right:1px solid var(--line);overflow-y:auto;padding:20px 0 32px;z-index:50}
-  .side-logo{display:block;padding:0 22px 18px;font-weight:700;font-size:17px;text-decoration:none;color:var(--text)}
-  .side-logo span{color:var(--accent)}
-  .side-sec{padding:14px 22px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-  aside nav a{display:block;padding:7px 22px;color:var(--dim);text-decoration:none;font-size:14px;border-left:2px solid transparent}
-  aside nav a:hover{color:var(--text);background:#11161d}
-  aside nav a.on{color:var(--text);border-left-color:var(--accent);background:#11161d}
-  aside nav a.sub{padding-left:38px;font-size:13px}
-  aside nav a.sub.on{border-left-color:var(--green)}
-  .side-live{margin:18px 22px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--dim)}
-  .side-live b{color:var(--green)}
-  .burger{display:none}
-
-  /* ===== контент ===== */
-  .main{margin-left:var(--side-w);min-height:100vh;display:flex;flex-direction:column}
-  .topbar{position:sticky;top:0;background:rgba(13,17,23,.92);backdrop-filter:blur(6px);
-    border-bottom:1px solid var(--line);padding:12px 28px;z-index:40;display:flex;align-items:center;gap:16px}
-  .topbar .path{color:var(--dim);font-size:13px}
-  .topbar .path a{color:var(--dim);text-decoration:none}
-  .topbar .path a:hover{color:var(--text)}
-  .topbar .status-chip{margin-left:auto;font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:4px 12px}
-  .topbar .status-chip b{color:var(--orange)}
-  .content{flex:1;width:100%;max-width:1240px;padding:28px 36px 64px}
-  article{padding-bottom:24px}
-  article p,article blockquote{max-width:820px}
-  h1{font-size:30px;margin-bottom:20px;letter-spacing:-.01em}
-  h2{font-size:20px;margin:34px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
-  h2:first-of-type{border-top:none;padding-top:0;margin-top:8px}
-  h3{font-size:16px;margin:20px 0 8px}
-  p,li{color:#c9d1d9;font-size:15px}
-  ul,ol{padding-left:24px;margin:8px 0}
-  @media(min-width:1100px){article ul{columns:2;column-gap:44px}article li{break-inside:avoid}}
-  a{color:var(--accent)}
-  code{background:#010409;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13px;color:#a5d6ff}
-  pre{background:#010409;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;margin:12px 0;font-size:13px;color:#a5d6ff}
-  pre code{background:none;border:none;padding:0}
-  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}
-  th,td{border:1px solid var(--line);padding:8px 12px;text-align:left}
-  th{background:var(--panel)}
-  blockquote{border-left:3px solid var(--accent);padding-left:14px;color:var(--dim);margin:12px 0}
-  .status-banner{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:8px;padding:14px 18px;margin-bottom:24px;font-size:14px}
-  .status-banner b{color:var(--orange)}
-  footer{border-top:1px solid var(--line);padding:22px 36px;color:var(--dim);font-size:13px;margin-top:auto}
-  footer a{color:var(--dim)}
-  input[type="checkbox"]{accent-color:var(--green);margin-right:8px}
-
-  /* сетки карточек */
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:16px 0}
-  .grid a{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;text-decoration:none;color:var(--text);font-size:15px;transition:border-color .15s}
-  .grid a:hover{border-color:var(--accent);transform:translateY(-1px)}
-  .grid a small{display:block;color:var(--dim);font-size:12px;margin-top:4px}
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;transition:border-color .15s}
-  .card:hover{border-color:#30363d}
-  .card h3{font-size:16px;margin-bottom:8px}
-  .card p{color:var(--dim);font-size:14px}
-  .card .tag{display:inline-block;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:4px;padding:2px 8px;margin-bottom:10px}
-  .card .links{margin-top:12px;font-size:14px}
-  .card .links a{display:inline-block;margin-right:16px}
-
-  /* лендинг */
-  .hero{padding:56px 0 40px;text-align:center}
-  .hero h1{font-size:40px;margin-bottom:16px}
-  .hero p{color:var(--dim);font-size:18px;max-width:680px;margin:0 auto 24px}
-  .badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:6px 16px;font-size:13px;color:var(--dim);margin:0 4px 8px}
-  .badge b{color:var(--green);font-weight:600}
-  section.block{padding:40px 0;border-top:1px solid var(--line)}
-  section.block h2{margin-top:0;padding-top:0;border-top:none}
-
-  /* узлы/дашборд */
-  .node h3{font-size:15px;margin-bottom:6px}
-  .node .muted{color:var(--dim);font-size:13px}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px}
-  .dot.wait{background:var(--orange)}
-  .dot.off{background:var(--dim)}
-  .dot.bad{background:var(--red)}
-  .node .metrics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  .node .metrics span{font-size:12px;color:var(--dim);background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:2px 8px}
-  .muted.small{font-size:12px}
-  .live-status{color:var(--dim);font-size:13px;margin:6px 0 14px}
-  .crumb{color:var(--dim);font-size:13px;margin-bottom:16px}
-  .crumb a{color:var(--dim)}
-
-  /* мобильная версия: меню складывается наверх */
-  @media(max-width:920px){
-    aside{position:fixed;top:0;left:-100%;width:min(84vw,320px);transition:left .2s;box-shadow:0 0 40px rgba(0,0,0,.5)}
-    body.side-open aside{left:0}
-    .main{margin-left:0}
-    .burger{display:block;background:none;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;font-size:16px;cursor:pointer}
-    .content{padding:20px 18px 48px}
-    footer{padding:18px}
-    .hero h1{font-size:30px}
-    .hero{padding:32px 0 24px}
-  }
-"""
-
-# Структура сайта: (url, label, подраздел-заголовок?)
 SECTIONS = [
-    ("/", "Проект"),
-    ("/dashboard/", "Дашборд"),
-    ("/nodes/", "Узлы"),
-    ("/stages/", "Этапы"),
-    ("/console/", "Пульт"),
+    ("/", "Проект", "project"),
+    ("/dashboard/", "Дашборд", "dashboard"),
+    ("/nodes/", "Узлы", "nodes"),
+    ("/stages/", "Этапы", "stages"),
+    ("/console/", "Пульт", "console"),
 ]
 
-LIVE_JS = """
-<script>
-(function(){
-  const el = document.getElementById('fleet');
-  if (!el) return;
-  const fmt = s => {
-    if (s == null) return '—';
-    const d = Math.floor(s/86400), h = Math.floor((s%86400)/3600), m = Math.floor((s%3600)/60);
-    if (d) return d + 'д ' + h + 'ч';
-    if (h) return h + 'ч ' + m + 'м';
-    return m + 'м';
-  };
-  const num = (v, suffix) => (typeof v === 'number' && isFinite(v) ? v + (suffix || '') : '—');
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  async function refresh(){
-    try {
-      const res = await fetch('/console/api/hosts', {cache:'no-store'});
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const hosts = await res.json();
-      el.innerHTML = hosts.map(h => {
-        const on = !!h.online;
-        return '<div class="card node">' +
-          '<h3><span class="dot' + (on ? '' : ' bad') + '"></span>' + esc(h.name) + '</h3>' +
-          '<p class="muted">' + esc(h.ip) + ' · ' + esc(h.role) + '</p>' +
-          (on
-            ? '<div class="metrics">' +
-                '<span>CPU ' + num(h.cpu_temp_c, ' °C') + '</span>' +
-                '<span>LA ' + num(h.load1) + '</span>' +
-                '<span>RAM ' + num(h.mem_used_pct, '%') + '</span>' +
-                '<span>диск ' + num(h.disk_used_pct, '%') + '</span>' +
-                '<span>uptime ' + fmt(h.uptime_s) + '</span>' +
-              '</div>'
-            : '<p class="muted">офлайн · ' + esc(h.error || 'нет ответа') + '</p>') +
-          '<p class="muted small">' + esc(h.board) + (h.kernel ? ' · ' + esc(h.kernel) : '') + '</p>' +
-          '</div>';
-      }).join('');
-      const st = document.getElementById('fleet-status');
-      if (st) st.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
-    } catch (e) {
-      el.innerHTML = '<div class="card"><p class="muted">нет связи с пультом: ' + esc(e.message) + '</p></div>';
-    }
-  }
-  refresh();
-  setInterval(refresh, 5000);
-})();
-</script>
-<script>
-document.addEventListener('click', function(e){
-  if (e.target.closest('.burger')) document.body.classList.toggle('side-open');
-  else if (!e.target.closest('aside')) document.body.classList.remove('side-open');
-});
-</script>
-"""
+STATE_RU = {"online": "онлайн", "waiting": "ожидание", "paused": "пауза"}
+STATE_DOT = {"online": "", "waiting": " wait", "paused": " off"}
+STATE_PILL = {"online": "on", "waiting": "wait", "paused": "off"}
 
 
 def esc(value):
@@ -212,58 +57,90 @@ def load_site():
 
 
 def sidebar_html(site, active, sub=None):
-    """active — основной раздел ('/', '/kb/'...), sub — страница kb."""
-    links = []
-    for url, label in SECTIONS:
-        cls = ' class="on"' if url == active else ""
-        links.append(f'<a href="{url}"{cls}>{label}</a>')
-    kb = ['<div class="side-sec">База знаний</div>']
-    kb.append(f'<a href="/kb/"{" class=\"on\"" if active == "/kb/" and sub is None else ""}>Оглавление</a>')
-    for p in site["kb"]:
-        on = ' class="sub on"' if (active == "/kb/" and sub == p["slug"]) else ' class="sub"'
-        kb.append(f'<a href="/kb/{esc(p["slug"])}.html"{on}>{esc(p["title"])}</a>')
-    side = "\n    ".join(links) + "\n    " + "\n    ".join(kb)
-    fleet = site["fleet_summary"] if "fleet_summary" in site else "6 плат · WireGuard · k3s"
-    return f"""<aside>
-  <a class="side-logo" href="/">vacuum<span>-</span>rover</a>
-  <nav>
-    {side}
+    links = ['<div class="nav-label">Разделы</div>']
+    for url, label, icon in SECTIONS:
+        on = " on" if url == active else ""
+        links.append(
+            f'<a class="nav-link{on}" href="{url}">{ICONS[icon]}<span>{esc(label)}</span></a>'
+        )
+    kb = ['<div class="nav-label">База знаний</div>']
+    kb_on = " on" if active == "/kb/" and sub is None else ""
+    kb.append(
+        f'<a class="nav-link{kb_on}" href="/kb/">{ICONS["kb"]}<span>Оглавление</span></a>'
+    )
+    for i, p in enumerate(site["kb"], 1):
+        on = " on" if active == "/kb/" and sub == p["slug"] else ""
+        kb.append(
+            f'<a class="nav-sub{on}" href="/kb/{esc(p["slug"])}.html">'
+            f'<span class="n">{i:02d}</span><span>{esc(p["title"])}</span></a>'
+        )
+    nav = "\n    ".join(links + kb)
+    return f"""<aside id="sidebar">
+  <div class="side-head">
+    <a class="brand" href="/">{LOGO}<span>vacuum<em>·</em>rover</span></a>
+    <button class="side-close" aria-label="Закрыть меню">×</button>
+  </div>
+  <nav class="nav" aria-label="Основная навигация">
+    {nav}
   </nav>
-  <div class="side-live">кластер k3s · <b>6/6 Ready</b><br>{esc(fleet)}</div>
+  <div class="side-foot">
+    <div class="cluster-card">
+      <div class="row"><span class="pulse"></span>кластер k3s · <b>6/6 Ready</b></div>
+      <small>WireGuard · 10.77.0.0/24</small>
+    </div>
+    <a class="side-gh" href="{esc(site["repo"])}" target="_blank" rel="noopener">
+      {ICONS["github"]}<span>Репозиторий</span>
+    </a>
+  </div>
 </aside>"""
 
 
-def page(site, title, body, active, sub=None, crumb=None, status_chip=True):
-    repo = site["repo"]
+def page(site, title, body, active, sub=None, crumb=None, descr=None):
     st = site["status"]
-    chip = (f'<span class="status-chip">этап: <b>{esc(st["stage"])}</b></span>'
-            if status_chip else "")
-    crumb_html = (f'<div class="path">{crumb}</div>' if crumb else "")
+    repo = esc(site["repo"])
+    descr = descr or site["hero"]["lead"]
+    crumb_html = crumb or '<a href="/">Проект</a>'
     return f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} — vacuum-rover</title>
+<meta name="description" content="{esc(descr)}">
+<meta name="theme-color" content="#f5f5f1">
+<link rel="icon" href="{FAVICON}">
+{HEAD_JS}
 <style>{CSS}</style>
 </head>
 <body>
+<a class="skip" href="#main">Перейти к содержимому</a>
 {sidebar_html(site, active, sub)}
 <div class="main">
-  <div class="topbar">
-    <button class="burger" aria-label="Меню">☰</button>
-    {crumb_html}
-    {chip}
-  </div>
-  <div class="content">
+  <div class="progress" aria-hidden="true"><i></i></div>
+  <header class="topbar">
+    <button class="burger" aria-label="Открыть меню">{ICONS["menu"]}</button>
+    <nav class="crumbs" aria-label="Хлебные крошки">{crumb_html}</nav>
+    <div class="top-actions">
+      <span class="stage-chip"><span class="pulse"></span><span>этап: <b>{esc(st["stage"])}</b></span></span>
+      <a class="gh-btn" href="{repo}" target="_blank" rel="noopener">{ICONS["github"]}<span>GitHub</span></a>
+      <button class="icon-btn" id="themeBtn" aria-label="Сменить тему"></button>
+    </div>
+  </header>
+  <main class="content" id="main">
 {body}
-  </div>
+  </main>
   <footer>
-    vacuum-rover · код и документация: <a href="{esc(repo)}">al2nos/vacuum-rover</a> ·
-    ведут сменяющиеся ИИ-агенты по правилам <a href="{esc(repo)}/blob/main/AGENTS.md">AGENTS.md</a>
+    <div class="f-brand">{LOGO}<span>vacuum-rover · 2026</span></div>
+    <div class="f-links">
+      <a href="{repo}" target="_blank" rel="noopener">GitHub</a>
+      <a href="/kb/">База знаний</a>
+      <a href="/console/">Пульт</a>
+      <a href="{repo}/blob/main/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a>
+    </div>
   </footer>
 </div>
-{LIVE_JS}
+<div class="overlay" aria-hidden="true"></div>
+{BODY_JS}
 </body>
 </html>
 """
@@ -273,7 +150,7 @@ def render_markdown(md_path):
     try:
         result = subprocess.run(
             [PANDOC, "--from", "markdown+pipe_tables", "--to", "html",
-             str(md_path)],
+             "--wrap=none", str(md_path)],
             capture_output=True, text=True, encoding="utf-8",
             errors="replace", check=True,
         )
@@ -282,184 +159,357 @@ def render_markdown(md_path):
     return result.stdout
 
 
+def read_time(md_text):
+    words = len(re.findall(r"[0-9A-Za-zА-Яа-яЁё]+", md_text))
+    return max(1, round(words / 170))
+
+
 def status_banner(site):
     st = site["status"]
-    return (f'<div class="status-banner">Статус: <b>{esc(st["stage"])}</b> — '
-            f'{esc(st["title"])} · {esc(st["detail"])}</div>')
+    return (f'<div class="notice"><span class="pulse"></span><div>'
+            f'Статус: <b>{esc(st["stage"])}</b> — {esc(st["title"])} · '
+            f'{esc(st["detail"])}</div></div>')
+
+
+def parse_arch(lines):
+    """'Tinker Board 2   10.77.0.11   — роль' -> (name, ip, role)."""
+    rows = []
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        left, _, role = line.partition("—")
+        parts = [p.strip() for p in re.split(r"\s{2,}", left.strip()) if p.strip()]
+        name = parts[0] if parts else line
+        ip = parts[1] if len(parts) > 1 else ""
+        rows.append((name, ip, role.strip()))
+    return rows
 
 
 def render_landing(site):
     hero = site["hero"]
     st = site["status"]
-    badges = [f'<span class="badge">Статус: <b>{esc(st["stage"])}</b> — {esc(st["title"])}</span>']
-    badges += [f'<span class="badge">{esc(b)}</span>' for b in site.get("badges", [])]
+    title_html = esc(hero["title"]).replace(
+        "мёртвых пылесосов", '<span class="hl">мёртвых пылесосов</span>')
 
-    cards = []
-    for c in site["components"]:
-        cards.append(f"""      <div class="card">
-        <span class="tag">{esc(c["tag"])}</span>
-        <h3>{esc(c["title"])}</h3>
-        <p>{esc(c["text"])}</p>
-      </div>""")
-    components = "\n".join(cards)
+    quick_items = [
+        ("/console/", "Пульт", "D-pad, карта лидара, цели Nav2", "console"),
+        ("/dashboard/", "Дашборд", "живой статус всех плат", "dashboard"),
+        ("/nodes/", "Узлы", "мониторинг по каждому узлу", "nodes"),
+        ("/kb/report-2026-12.html", "Отчёт 12/2026", "что сделано за два дня", "kb"),
+    ]
+    quick = "\n".join(
+        f'<a class="q-tile" href="{url}"><span class="q-icon">{ICONS[icon]}</span>'
+        f'<span class="q-arrow">{ICONS["arrow"]}</span>'
+        f'<b>{esc(label)}</b><small>{esc(descr)}</small></a>'
+        for url, label, descr, icon in quick_items)
 
-    arch = esc("\n".join(site["arch"]))
+    components = []
+    for i, c in enumerate(site["components"], 1):
+        components.append(
+            f'<article class="card"><span class="tag">{esc(c["tag"])}</span>'
+            f'<h3>{esc(c["title"])}</h3><p>{esc(c["text"])}</p>'
+            f'<span class="idx">{i:02d}</span></article>')
+    components = "\n".join(components)
 
-    net = []
-    for c in site.get("net_cards", []):
+    arch_rows = []
+    for name, ip, role in parse_arch(site["arch"]):
+        cls = " master" if "Tinker" in name else " hub" if "VDS" in name else ""
+        arch_rows.append(
+            f'<div class="arch-row{cls}"><span class="a-dot"></span>'
+            f'<span class="a-name">{esc(name)}</span>'
+            f'<span class="a-ip">{esc(ip or "—")}</span>'
+            f'<span class="a-role">{esc(role)}</span></div>')
+    arch_rows = "\n".join(arch_rows)
+
+    net_cards = []
+    for i, c in enumerate(site.get("net_cards", [])):
+        icon = "globe" if i == 0 else "server"
         links = []
         for key in ("link", "link2"):
             if c.get(key):
-                links.append(f'<a href="{esc(c[key]["url"])}">{esc(c[key]["label"])}</a>')
-        links_html = f'\n        <div class="links">{" ".join(links)}</div>' if links else ""
-        net.append(f"""      <div class="card">
-        <h3>{esc(c["title"])}</h3>
-        <p>{esc(c["text"])}</p>{links_html}
-      </div>""")
-    net = "\n".join(net)
+                links.append(
+                    f'<a href="{esc(c[key]["url"])}">{esc(c[key]["label"])}'
+                    f'{ICONS["arrow"]}</a>')
+        links_html = (f'<div class="net-links">{"".join(links)}</div>'
+                      if links else "")
+        net_cards.append(
+            f'<article class="card net-card"><span class="net-icon">{ICONS[icon]}</span>'
+            f'<h3>{esc(c["title"])}</h3><p>{esc(c["text"])}</p>{links_html}</article>')
+    net_cards = "\n".join(net_cards)
 
-    quick = "\n".join(
-        f'<a href="{esc(u)}">{esc(l)}<small>{esc(d)}</small></a>'
-        for u, l, d in [
-            ("/dashboard/", "Дашборд", "живой статус всех шести плат"),
-            ("/nodes/", "Узлы", "мониторинг по каждому узлу"),
-            ("/kb/architecture.html", "Архитектура", "роли плат, сеть, кластер"),
-            ("/stages/", "Этапы", "дорожная карта и прогресс"),
-        ])
-    body = f"""<div>
-  <div class="hero">
-    <h1>{esc(hero["title"])}</h1>
-    <p>{esc(hero["lead"])}</p>
-    {" ".join(badges)}
+    body = f"""<div class="hero">
+  <div class="hero-copy" data-reveal>
+    <a class="eyebrow" href="/kb/report-2026-12.html">
+      <span class="pulse"></span><b>Отчёт 12/2026</b><span>что сделано за два дня</span>
+      <span class="arr">→</span>
+    </a>
+    <h1>{title_html}</h1>
+    <p class="lead">{esc(hero["lead"])}</p>
+    <div class="cta-row">
+      <a class="btn primary" href="/console/">Открыть пульт {ICONS["arrow"]}</a>
+      <a class="btn ghost" href="/kb/state.html">Состояние проекта</a>
+    </div>
+    <dl class="hero-stats">
+      <div><dt>6</dt><dd>плат в кластере k3s</dd></div>
+      <div><dt>2</dt><dd>лидара Delta на борту</dd></div>
+      <div><dt>360°</dt><dd>обзор вокруг ровера</dd></div>
+    </dl>
   </div>
-
-  <section class="block" id="quick">
-    <h2>Быстрый вход</h2>
-    <div class="grid">
-{quick}
+  <div class="hero-visual" data-reveal>
+    <div class="viz-card">
+      <div class="viz-top"><span class="pulse"></span>rover-a · live map
+        <span class="viz-ip">10.77.0.11</span></div>
+      <div class="radar" aria-hidden="true">
+        <div class="radar-sweep"></div>
+        <span class="radar-dot g d1"></span>
+        <span class="radar-dot d2"></span>
+        <span class="radar-dot v d3"></span>
+        <span class="radar-dot d4"></span>
+        <div class="radar-core"><i></i></div>
+      </div>
+      <div class="viz-foot">
+        <span class="chip">SLAM Toolbox</span>
+        <span class="chip">Nav2</span>
+        <span class="chip">ROS 2 lyrical</span>
+        <span class="chip">DOMAIN 77</span>
+      </div>
     </div>
-  </section>
+  </div>
+</div>
 
-  <section class="block" id="about">
-    <h2>Из чего собран</h2>
-    <div class="cards">
-{components}
-    </div>
-  </section>
+<section class="section" data-reveal>
+  <div class="section-head">
+    <div><div class="kicker">01 — Навигация</div><h2>Быстрый вход</h2></div>
+    <div class="hint">{esc(st["stage"])}</div>
+  </div>
+  <div class="quick-grid">
+    {quick}
+  </div>
+</section>
 
-  <section class="block" id="arch">
-    <h2>Архитектура</h2>
-    <pre>{arch}</pre>
-    <p><a href="/kb/architecture.html">Подробнее об архитектуре</a></p>
-  </section>
+<section class="section" data-reveal>
+  <div class="section-head">
+    <div><div class="kicker">02 — Железо</div><h2>Из чего собран</h2></div>
+    <div class="hint">доноры, мозг, сенсоры</div>
+  </div>
+  <div class="bento">
+    {components}
+  </div>
+</section>
 
-  <section class="block" id="net">
-    <h2>Сеть 10.77.0.0/24</h2>
-    <div class="cards">
-{net}
-    </div>
-  </section>
+<section class="section" data-reveal>
+  <div class="section-head">
+    <div><div class="kicker">03 — Архитектура</div><h2>Девять узлов, одна сеть</h2></div>
+    <div class="hint"><a href="/kb/architecture.html">Подробнее →</a></div>
+  </div>
+  <div class="arch-list">
+    {arch_rows}
+  </div>
+  <div class="arch-note">
+    <span><span class="dot"></span>мастер k3s</span>
+    <span><span class="dot hub"></span>хаб WireGuard</span>
+    <span><span class="dot off"></span>воркер</span>
+  </div>
+</section>
+
+<section class="section" data-reveal>
+  <div class="section-head">
+    <div><div class="kicker">04 — Сеть</div><h2>WireGuard 10.77.0.0/24</h2></div>
+    <div class="hint">независимо от домашнего NAT</div>
+  </div>
+  <div class="net-grid">
+    {net_cards}
+  </div>
+</section>
+
+<div class="cta-band" data-reveal>
+  <div>
+    <h3>Посмотреть, как ровер думает</h3>
+    <p>Пульт: живая карта лидара, телеметрия плат и цели Nav2 — в одном окне.</p>
+  </div>
+  <div class="cta-row">
+    <a class="btn primary" href="/console/">Открыть пульт {ICONS["arrow"]}</a>
+    <a class="btn ghost" href="/kb/report-2026-12.html">Читать отчёт</a>
+  </div>
 </div>"""
-    return page(site, "4WD ровер из роботов-пылесосов", body, "/", crumb='<a href="/">Проект</a>')
+    return page(site, "4WD ровер из роботов-пылесосов", body, "/",
+                crumb='<a href="/">Проект</a>')
+
+
+def static_node_card(n):
+    state = n.get("state", "offline")
+    dot = STATE_DOT.get(state, " off")
+    pill = STATE_PILL.get(state, "off")
+    return (f'<article class="node-card"><div class="node-head">'
+            f'<span class="dot{dot}"></span><h3>{esc(n["name"])}</h3>'
+            f'<span class="node-ip">{esc(n["ip"])}</span></div>'
+            f'<p class="node-role">{esc(n["role"])}</p>'
+            f'<div class="node-foot"><span>{esc(n["note"])}</span>'
+            f'<span class="state-pill {pill}">{STATE_RU.get(state, state)}</span>'
+            f'</div></article>')
 
 
 def render_dashboard(site):
-    cards = []
-    for n in site["nodes"]:
-        dot_cls = {"online": "", "waiting": " wait", "paused": " off"}.get(n["state"], " off")
-        cards.append(f"""      <div class="card node">
-        <h3><span class="dot{dot_cls}"></span>{esc(n["name"])}</h3>
-        <p class="muted">{esc(n["ip"])} · {esc(n["role"])}<br>{esc(n["note"])}</p>
-      </div>""")
-    cards = "\n".join(cards)
-    body = f"""<div>
-  {status_banner(site)}
+    nodes = site["nodes"]
+    online = sum(1 for n in nodes if n.get("state") == "online")
+    waiting = sum(1 for n in nodes if n.get("state") == "waiting")
+    paused = sum(1 for n in nodes if n.get("state") == "paused")
+    cards = "\n".join(static_node_card(n) for n in nodes)
+    body = f"""<div class="page-head" data-reveal>
+  <div class="kicker">Живой мониторинг</div>
   <h1>Дашборд флотилии</h1>
-  <p style="color:var(--dim);margin-bottom:20px">vacuum-rover · сеть 10.77.0.0/24 · живой статус узлов и статическая сводка</p>
+  <p class="lede">Сеть 10.77.0.0/24, шесть плат и хаб на VDS. Живые метрики
+  приходят из <a href="/console/">пульта</a> каждые пять секунд.</p>
+</div>
 
-  <h2>Одноплатники — живой статус</h2>
-  <p class="live-status" id="fleet-status">обновление каждые 5 секунд</p>
-  <div class="cards" id="fleet">
-    <div class="card"><p class="muted">загрузка…</p></div>
-  </div>
+{status_banner(site)}
 
-  <h2>Состав сети</h2>
-  <div class="cards">
-{cards}
-  </div>
-  <p style="color:var(--dim);font-size:13px;margin-top:32px">Живая телеметрия, карта лидара и управление — в
-  <a href="/console/">пульте</a>. Подробный мониторинг плат — на странице
-  <a href="/nodes/">«Узлы»</a>.</p>
-</div>"""
+<div class="stat-grid" data-reveal>
+  <div class="stat"><b>{len(nodes)}</b><span>узлов в сети</span></div>
+  <div class="stat"><b>{online}</b><span>онлайн</span></div>
+  <div class="stat"><b>{waiting + paused}</b><span>ждут / на паузе</span></div>
+  <div class="stat accent"><b>6/6</b><span>k3s Ready</span></div>
+</div>
+
+<div class="section-head" data-reveal>
+  <div><div class="kicker">Live</div><h2>Одноплатники</h2></div>
+  <div class="hint">обновление каждые 5 секунд</div>
+</div>
+<div class="live-status"><span class="pulse"></span><span id="fleet-status">загрузка…</span></div>
+<div class="node-grid" id="fleet" aria-live="polite">
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+</div>
+
+<div class="section-head" data-reveal style="margin-top:40px">
+  <div><div class="kicker">Состав</div><h2>Узлы сети</h2></div>
+  <div class="hint">роли и статические адреса</div>
+</div>
+<div class="node-grid">
+  {cards}
+</div>
+
+<p class="page-note">Подробный мониторинг — на странице
+<a href="/nodes/">«Узлы»</a>, живая карта и управление — в
+<a href="/console/">пульте</a>.</p>"""
     return page(site, "Дашборд", body, "/dashboard/",
-                crumb='<a href="/">Проект</a> / Дашборд')
+                crumb='<a href="/">Проект</a><span class="sep">/</span><span>Дашборд</span>',
+                descr="Живой статус плат vacuum-rover: температура, load average, RAM, диск, uptime.")
 
 
 def render_nodes(site):
     rows = "\n".join(
-        f'      <tr><td>{esc(n["name"])}</td><td>{esc(n["ip"])}</td>'
-        f'<td>{esc(n["role"])}</td><td>{esc(n["state"])}</td></tr>'
+        f'<tr><td>{esc(n["name"])}</td><td class="mono">{esc(n["ip"])}</td>'
+        f'<td>{esc(n["role"])}</td>'
+        f'<td><span class="state-pill {STATE_PILL.get(n["state"], "off")}">'
+        f'{STATE_RU.get(n["state"], n["state"])}</span>'
+        f'<span class="small-note">{esc(n["note"])}</span></td></tr>'
         for n in site["nodes"])
-    body = f"""<div>
-  {status_banner(site)}
+    body = f"""<div class="page-head" data-reveal>
+  <div class="kicker">Инфраструктура</div>
   <h1>Одноплатники</h1>
-  <p style="color:var(--dim);max-width:820px">Живой статус пяти Orange Pi 3 LTS и Tinker Board 2
-  через WireGuard-сеть 10.77.0.0/24. На каждом узле работает агент <code>node-status</code>
-  (HTTP/JSON на WG-адресе, порт 9101); пульт опрашивает их раз в 10 секунд.</p>
-  <p class="live-status" id="fleet-status">обновление каждые 5 секунд</p>
-  <div class="cards" id="fleet">
-    <div class="card"><p class="muted">загрузка…</p></div>
-  </div>
+  <p class="lede">Пять Orange Pi 3 LTS и Tinker Board 2 в WireGuard-сети
+  10.77.0.0/24. На каждом узле — агент <code>node-status</code> (HTTP/JSON,
+  порт 9101); пульт опрашивает их раз в 10 секунд.</p>
+</div>
 
-  <h2>Состав сети</h2>
-  <table>
+<div class="notice"><span class="pulse"></span><div>
+  Живые метрики ниже — из API пульта. Статический состав — из
+  <code>deploy/site.json</code>, он обновляется вместе с документацией.</div></div>
+
+<div class="section-head" data-reveal>
+  <div><div class="kicker">Live</div><h2>Сейчас в сети</h2></div>
+  <div class="hint">CPU · load · RAM · диск · uptime</div>
+</div>
+<div class="live-status"><span class="pulse"></span><span id="fleet-status">загрузка…</span></div>
+<div class="node-grid" id="fleet" aria-live="polite">
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+  <article class="node-card"><p class="node-role">загрузка…</p></article>
+</div>
+
+<div class="section-head" data-reveal style="margin-top:40px">
+  <div><div class="kicker">Состав</div><h2>Все узлы</h2></div>
+  <div class="hint">статическая сводка</div>
+</div>
+<div class="table-card">
+  <table class="data">
     <thead><tr><th>Узел</th><th>IP</th><th>Роль</th><th>Статус</th></tr></thead>
     <tbody>
 {rows}
     </tbody>
   </table>
+</div>
 
-  <h2>Что показывает мониторинг</h2>
-  <ul>
-    <li>CPU: температура SoC (<code>cpu_temp_c</code>) и load average;</li>
-    <li>RAM: занято МБ и процент (<code>mem_used_mb</code>, <code>mem_used_pct</code>);</li>
-    <li>диск: занято ГБ и процент корневой ФС;</li>
-    <li>uptime и ядро — чтобы видеть перезагрузки и обновления.</li>
-  </ul>
+<div class="section-head" data-reveal style="margin-top:42px">
+  <div><div class="kicker">Метрики</div><h2>Что показывает мониторинг</h2></div>
+  <div class="hint">источник — агент узла</div>
+</div>
+<div class="info-grid">
+  <div class="info-card"><b>{ICONS["cpu"]}CPU</b><p>Температура SoC и load average — видно перегрев и загрузку.</p></div>
+  <div class="info-card"><b>{ICONS["ram"]}RAM</b><p>Занято мегабайт и процент: <code>mem_used_mb</code>, <code>mem_used_pct</code>.</p></div>
+  <div class="info-card"><b>{ICONS["disk"]}Диск</b><p>Занято гигабайт и процент корневой ФС — следим за eMMC.</p></div>
+  <div class="info-card"><b>{ICONS["clock"]}Uptime</b><p>Время работы и ядро: перезагрузки и обновления не спрячутся.</p></div>
 </div>"""
     return page(site, "Узлы", body, "/nodes/",
-                crumb='<a href="/">Проект</a> / Узлы')
+                crumb='<a href="/">Проект</a><span class="sep">/</span><span>Узлы</span>',
+                descr="Мониторинг узлов vacuum-rover: температура, память, диск, uptime.")
 
 
 def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
     md = docs_dir / f"{slug}.md"
     if not md.exists():
         sys.exit(f"нет файла {md} для страницы «{title}»")
-    body = f"""<article>
+    md_text = md.read_text(encoding="utf-8")
+    idx = [p["slug"] for p in site["kb"]].index(slug) + 1
+    total = len(site["kb"])
+    body = f"""<div class="article-layout">
+  <article class="article">
+    <div class="article-meta">
+      <span><span class="dot"></span>База знаний</span>
+      <span>{idx:02d} / {total:02d}</span>
+      <span>~{read_time(md_text)} мин чтения</span>
+    </div>
 {render_markdown(md)}
-</article>"""
+  </article>
+  <nav class="toc" id="toc" aria-label="Оглавление страницы"></nav>
+</div>"""
     out = out_dir / "kb" / f"{slug}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(site, title, body, "/kb/", sub=slug,
-                        crumb=f'<a href="/">Проект</a> / <a href="/kb/">База знаний</a> / {esc(title)}'),
+                        crumb=(f'<a href="/">Проект</a><span class="sep">/</span>'
+                               f'<a href="/kb/">База знаний</a><span class="sep">/</span>'
+                               f'<span>{esc(title)}</span>'),
+                        descr=descr),
                    encoding="utf-8")
     print(f"  {out}")
 
 
 def render_kb_index(site, out_dir):
-    cards = "\n".join(
-        f'<a href="/kb/{esc(p["slug"])}.html">{esc(p["title"])}'
-        f'<small>{esc(p["descr"])}</small></a>' for p in site["kb"])
-    body = f"""<article>
-<h1>База знаний</h1>
-<div class="grid">
-{cards}
+    cards = []
+    for i, p in enumerate(site["kb"], 1):
+        feature = " feature" if p["slug"].startswith("report") else ""
+        cards.append(
+            f'<a class="doc-card{feature}" href="/kb/{esc(p["slug"])}.html">'
+            f'<span class="doc-num">{i:02d}</span>'
+            f'<span><b>{esc(p["title"])}</b><small>{esc(p["descr"])}</small></span>'
+            f'<span class="arr">{ICONS["arrow"]}</span></a>')
+    body = f"""<div class="page-head" data-reveal>
+  <div class="kicker">Документация</div>
+  <h1>База знаний</h1>
+  <p class="lede">Канон проекта: железо, протоколы, сеть, состояние и отчёты.
+  Источник истины — Markdown в репозитории, сайт собирается из него.</p>
 </div>
-</article>"""
+<div class="doc-grid">
+  {"".join(cards)}
+</div>"""
     out = out_dir / "kb" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(site, "База знаний", body, "/kb/",
-                        crumb='<a href="/">Проект</a> / База знаний'),
+                        crumb='<a href="/">Проект</a><span class="sep">/</span><span>База знаний</span>',
+                        descr="База знаний vacuum-rover: архитектура, лидары, питание, протокол, состояние."),
                    encoding="utf-8")
     print(f"  {out}")
 
@@ -468,14 +518,23 @@ def render_stages(site, docs_dir, out_dir):
     md = docs_dir / "roadmap.md"
     if not md.exists():
         sys.exit(f"нет файла {md}")
-    body = f"""<article>
+    md_text = md.read_text(encoding="utf-8")
+    body = f"""<div class="article-layout">
+  <article class="article">
+    <div class="article-meta">
+      <span><span class="dot"></span>Дорожная карта</span>
+      <span>~{read_time(md_text)} мин чтения</span>
+    </div>
 {status_banner(site)}
 {render_markdown(md)}
-</article>"""
+  </article>
+  <nav class="toc" id="toc" aria-label="Оглавление страницы"></nav>
+</div>"""
     out = out_dir / "stages" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(site, "Дорожная карта", body, "/stages/",
-                        crumb='<a href="/">Проект</a> / Этапы'),
+                        crumb='<a href="/">Проект</a><span class="sep">/</span><span>Этапы</span>',
+                        descr="Дорожная карта проекта vacuum-rover: этапы, прогресс, блокеры."),
                    encoding="utf-8")
     print(f"  {out}")
 
