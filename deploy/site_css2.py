@@ -190,6 +190,23 @@ CSS2 = r"""
 .doc-card:hover .arr{opacity:1}
 .doc-card .arr svg{width:14px;height:14px}
 .doc-card.feature{border-color:color-mix(in srgb,var(--accent) 35%,var(--line));background:linear-gradient(140deg,var(--glow-1),transparent 65%),var(--surface)}
+.kb-group{margin-top:36px}
+.kb-group-head{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;
+  flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line);
+}
+.kb-group-head h2{font-size:16.5px;margin:0;letter-spacing:-.01em}
+.kb-group-head p{font-size:12.2px;color:var(--muted);margin:0}
+.kb-group .doc-grid{margin-top:12px}
+
+/* дневник: дата записи — бейдж */
+.article.journal h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px 12px}
+.jr-date{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;font-weight:500;
+  padding:3px 8px;border:1px solid var(--line);border-radius:999px;
+  background:var(--surface-2);color:var(--accent);white-space:nowrap;
+}
+.jr-title{font-size:21px;line-height:1.25}
 
 /* ---------- уведомление / статус ---------- */
 .notice{

@@ -10,8 +10,8 @@
 |---|---|
 | `index.html` (лендинг) | `deploy/site.json` (hero, компоненты, сеть, статус) |
 | `dashboard/index.html` | `deploy/site.json` (`nodes`, `status`) |
-| `kb/<slug>.html` | `docs/<slug>.md` — список страниц в `site.json` → `kb` |
-| `kb/index.html` | `site.json` → `kb` |
+| `kb/<slug>.html` | `docs/<slug>.md` — страницы и порядок в `site.json` → `kb` |
+| `kb/index.html` | `site.json` → `kb` + `kb_groups` (полки базы знаний) |
 | `stages/index.html` | `docs/roadmap.md` + баннер статуса из `site.json` |
 | `robots.txt` | закрывает индексацию (сайт под логином) |
 

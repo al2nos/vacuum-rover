@@ -103,6 +103,10 @@ aside{
   color:var(--muted);padding:18px 12px 7px;
 }
 .nav-label:first-child{padding-top:4px}
+.nav-group{
+  font-size:9.5px;font-weight:650;text-transform:uppercase;letter-spacing:.13em;
+  color:var(--muted);opacity:.75;padding:13px 12px 4px;
+}
 .nav-link{
   display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;
   border:1px solid transparent;color:var(--ink-2);text-decoration:none;

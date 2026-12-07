@@ -68,12 +68,20 @@ def sidebar_html(site, active, sub=None):
     kb.append(
         f'<a class="nav-link{kb_on}" href="/kb/">{ICONS["kb"]}<span>Оглавление</span></a>'
     )
-    for i, p in enumerate(site["kb"], 1):
-        on = " on" if active == "/kb/" and sub == p["slug"] else ""
-        kb.append(
-            f'<a class="nav-sub{on}" href="/kb/{esc(p["slug"])}.html">'
-            f'<span class="n">{i:02d}</span><span>{esc(p["title"])}</span></a>'
-        )
+    by_slug = {p["slug"]: p for p in site["kb"]}
+    order = [p["slug"] for p in site["kb"]]
+    for group in site.get("kb_groups", []):
+        kb.append(f'<div class="nav-group">{esc(group["title"])}</div>')
+        for slug in group["slugs"]:
+            p = by_slug.get(slug)
+            if not p:
+                continue
+            i = order.index(slug) + 1
+            on = " on" if active == "/kb/" and sub == slug else ""
+            kb.append(
+                f'<a class="nav-sub{on}" href="/kb/{esc(slug)}.html">'
+                f'<span class="n">{i:02d}</span><span>{esc(p["title"])}</span></a>'
+            )
     nav = "\n    ".join(links + kb)
     return f"""<aside id="sidebar">
   <div class="side-head">
@@ -156,7 +164,31 @@ def render_markdown(md_path):
         )
     except FileNotFoundError:
         sys.exit("pandoc не найден: установите pandoc или добавьте его в PATH")
-    return result.stdout
+    out = result.stdout
+    # ссылки на соседние документы в репозитории — на сайте это .html
+    out = re.sub(
+        r'href="([^":#]+)\.md(#[^"]*)?"',
+        lambda m: f'href="{m.group(1)}.html{m.group(2) or ""}"',
+        out,
+    )
+    # дорожная карта живёт на отдельной странице /stages/, а не в /kb/
+    out = out.replace('href="roadmap.html"', 'href="/stages/"')
+    return out
+
+
+def journal_stats(md_text):
+    dates = re.findall(r"^## (\d{4}-\d{2}-\d{2}) — ", md_text, re.M)
+    return len(dates), (dates[0] if dates else ""), (dates[-1] if dates else "")
+
+
+def journalize(md_html):
+    """Дата записи — отдельным бейджем, чтобы дневник читался как лента."""
+    return re.sub(
+        r'<h2 id="([^"]+)">(\d{4}-\d{2}-\d{2}) — (.*?)</h2>',
+        r'<h2 id="\1"><span class="jr-date">\2</span> '
+        r'<span class="jr-title">\3</span></h2>',
+        md_html,
+    )
 
 
 def read_time(md_text):
@@ -465,14 +497,25 @@ def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
     md_text = md.read_text(encoding="utf-8")
     idx = [p["slug"] for p in site["kb"]].index(slug) + 1
     total = len(site["kb"])
+    article_cls = "article"
+    label = "База знаний"
+    extra_meta = ""
+    md_html = render_markdown(md)
+    if slug == "journal":
+        article_cls = "article journal"
+        label = "Дневник"
+        count, first, last = journal_stats(md_text)
+        extra_meta = f"<span>{count} записей · {first} — {last}</span>"
+        md_html = journalize(md_html)
     body = f"""<div class="article-layout">
-  <article class="article">
+  <article class="{article_cls}">
     <div class="article-meta">
-      <span><span class="dot"></span>База знаний</span>
+      <span><span class="dot"></span>{label}</span>
       <span>{idx:02d} / {total:02d}</span>
       <span>~{read_time(md_text)} мин чтения</span>
+      {extra_meta}
     </div>
-{render_markdown(md)}
+{md_html}
   </article>
   <nav class="toc" id="toc" aria-label="Оглавление страницы"></nav>
 </div>"""
@@ -488,28 +531,40 @@ def render_kb_page(site, docs_dir, out_dir, slug, title, descr):
 
 
 def render_kb_index(site, out_dir):
-    cards = []
-    for i, p in enumerate(site["kb"], 1):
-        feature = " feature" if p["slug"].startswith("report") else ""
-        cards.append(
-            f'<a class="doc-card{feature}" href="/kb/{esc(p["slug"])}.html">'
-            f'<span class="doc-num">{i:02d}</span>'
-            f'<span><b>{esc(p["title"])}</b><small>{esc(p["descr"])}</small></span>'
-            f'<span class="arr">{ICONS["arrow"]}</span></a>')
+    by_slug = {p["slug"]: p for p in site["kb"]}
+    order = [p["slug"] for p in site["kb"]]
+    groups = []
+    for group in site.get("kb_groups", []):
+        cards = []
+        for slug in group["slugs"]:
+            p = by_slug.get(slug)
+            if not p:
+                continue
+            i = order.index(slug) + 1
+            feature = " feature" if slug.startswith("report") else ""
+            cards.append(
+                f'<a class="doc-card{feature}" href="/kb/{esc(slug)}.html">'
+                f'<span class="doc-num">{i:02d}</span>'
+                f'<span><b>{esc(p["title"])}</b><small>{esc(p["descr"])}</small></span>'
+                f'<span class="arr">{ICONS["arrow"]}</span></a>')
+        groups.append(
+            f'<section class="kb-group">'
+            f'<div class="kb-group-head"><h2>{esc(group["title"])}</h2>'
+            f'<p>{esc(group["descr"])}</p></div>'
+            f'<div class="doc-grid">{"".join(cards)}</div></section>')
     body = f"""<div class="page-head" data-reveal>
   <div class="kicker">Документация</div>
   <h1>База знаний</h1>
-  <p class="lede">Канон проекта: железо, протоколы, сеть, состояние и отчёты.
-  Источник истины — Markdown в репозитории, сайт собирается из него.</p>
+  <p class="lede">Канон проекта, разложенный по полкам: сначала статус и
+  архитектура, затем железо, софт и история работ. Источник истины —
+  Markdown в репозитории, сайт собирается из него.</p>
 </div>
-<div class="doc-grid">
-  {"".join(cards)}
-</div>"""
+{"".join(groups)}"""
     out = out_dir / "kb" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page(site, "База знаний", body, "/kb/",
                         crumb='<a href="/">Проект</a><span class="sep">/</span><span>База знаний</span>',
-                        descr="База знаний vacuum-rover: архитектура, лидары, питание, протокол, состояние."),
+                        descr="База знаний vacuum-rover: статус, железо, софт, дневник и решения."),
                    encoding="utf-8")
     print(f"  {out}")
 

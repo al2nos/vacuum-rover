@@ -167,8 +167,10 @@ BODY_JS = r"""
     var heads = Array.prototype.filter.call(article.querySelectorAll('h2,h3'), function(h){ return h.id; });
     if (heads.length >= 2) {
       toc.innerHTML = '<div class="toc-title">На этой странице</div>' + heads.map(function(h){
+        var txt = h.textContent.trim();
+        if (/^\d{4}-\d{2}-\d{2}\s/.test(txt)) txt = txt.slice(0, 10) + ' · ' + txt.slice(11);
         return '<a class="' + (h.tagName === 'H3' ? 'sub' : '') + '" href="#' + h.id + '">' +
-               esc(h.textContent) + '</a>';
+               esc(txt) + '</a>';
       }).join('');
       var links = Array.prototype.slice.call(toc.querySelectorAll('a'));
       if ('IntersectionObserver' in window) {
